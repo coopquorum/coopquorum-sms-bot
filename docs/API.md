@@ -44,6 +44,7 @@ Rules:
   - A request whose signature check fails gets a `401` and is never parsed.
   - The provider's message id is stored, so a webhook delivered twice is processed once.
   - Inbound SMS is rate limited to 10 messages an hour per phone hash. Further messages get the `RATE_LIMITED` reply once, then nothing.
+- **CORS.** The web app calls `/v1/phone-hash` and `/descriptions/:hash` from the browser. Those routes answer CORS requests from `WEB_ORIGIN` only, allowing the `Authorization` and `Content-Type` headers; every other origin gets no CORS headers. The webhook and `/healthz` never send CORS headers.
 - **`/descriptions/:hash`**
   - `:hash` is the lowercase hex sha256 of the canonical JSON document. Canonical JSON means keys sorted and no whitespace: `{"body":…,"title":…}`.
   - `PUT` recomputes the hash and rejects a mismatch with `HASH_MISMATCH`.
@@ -114,6 +115,7 @@ The raw phone number is used only in memory during the request. The database sto
 | `PHONE_HASH_PEPPER` | 64+ hex characters, secret |
 | `DEFAULT_COUNTRY_CODE` | Digits, for local numbers without `+`, for example `234` |
 | `ONBOARDING_TOKEN` | Bearer token for `/v1/phone-hash`, 32+ characters |
+| `WEB_ORIGIN` | The web app's origin, for example `https://app.example.org`, allowed by CORS |
 | `SMS_PROVIDER` | `africastalking` or `twilio` |
 | `SMS_PROVIDER_API_KEY`, `SMS_PROVIDER_USERNAME`, `SMS_PROVIDER_SENDER` | Provider credentials and sender id |
 | `SMS_WEBHOOK_SECRET` | The secret the provider signs webhooks with |
