@@ -6,28 +6,19 @@ Last updated: 2026-11-30
 
 ## Status
 
-Current milestone: M0 done on branch `m0-bootstrap` (pull request to `main`).
-Local checks pass: lint, typecheck, 74 tests, build, `npm audit` (0 high). The built server was smoke-tested: `/healthz`, `/v1/phone-hash`, and a bad config exits with a clear message.
+M0 is merged. The API spec now also requires CORS for the web app's origin (`WEB_ORIGIN`, PR #2). M3 has not started.
 
 ## Done in the last session
 
-- `docs/API.md` completed: routes, commands, replies, HMAC phone hash, vote flow, storage, configuration, error codes.
-- Fastify skeleton with `/healthz` and `/v1/phone-hash` (bearer token, rate limit, strict validation).
-- `src/phone.ts`, `src/commands.ts`, `src/messages/en.ts`, `src/config.ts`, with tests.
-- Migration `1764460800000_init.sql`, Dockerfile (non-root), docker compose for PostgreSQL, CI (including migrations up, down, up against PostgreSQL 17).
+- `docs/API.md`: CORS rule for `/v1/phone-hash` and `/descriptions/:hash`, plus the `WEB_ORIGIN` variable.
 
 ## In progress
 
-- Nothing.
+- Nothing in this repo. The web app (M2 part 3) is being built first; its onboarding screen calls `/v1/phone-hash`.
 
 ## Next step
 
-M3, which needs the treasury deployed to testnet (contracts M1):
-1. Generate the bindings into `src/stellar/`.
-2. Add the provider adapters (Africa's Talking first) with signature checks and recorded-request tests.
-3. Implement the vote flow, with nonces under a row lock.
-4. Add the description routes.
-5. Write a simulated SMS end-to-end test on testnet that includes a replayed message.
+M3: inbound SMS webhook (Africa's Talking first), `YES/NO <id>` turned into `vote_by_relay` on the testnet treasury `CD7Q44I7BD4OEF3VL5HI23CD4V54VBESI6Y5FZZ6DRU7QGJ4IPGVSRLU` with per-member nonces, `BALANCE` and `LIST`, the `/descriptions` store, CORS, and database tests. The relay identity is `coopquorum-relay` in the deployer's `stellar keys` store (see the contracts repo's `docs/TESTNET.md`). Milestone check: a simulated SMS vote recorded on testnet, and a replayed SMS rejected.
 
 ## Open questions
 
