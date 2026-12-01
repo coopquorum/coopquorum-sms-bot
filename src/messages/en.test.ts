@@ -30,6 +30,7 @@ describe("replies", () => {
       replies.notRegistered(),
       replies.rateLimited(),
       replies.voteFailed(12_345n, "you joined after this proposal"),
+      replies.unavailable(),
     ];
     for (const text of all) {
       expect(text.length, text).toBeLessThanOrEqual(SMS_LIMIT);
