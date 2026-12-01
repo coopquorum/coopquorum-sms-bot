@@ -1,11 +1,18 @@
 // Entry point: validate configuration, connect the database and the
 // treasury, then serve.
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { ConfigError, loadConfig } from "./config.js";
 import { pgDb } from "./db.js";
 import { buildApp } from "./server.js";
 import { type Log, handleSms } from "./sms.js";
 import { createTreasury } from "./treasury.js";
 import { smsDeps, smsProvider } from "./wire.js";
+
+// Node races IPv6 and IPv4 and gives each connection attempt 250 ms by
+// default. On slow links (connects to the testnet RPC took 330-560 ms)
+// every attempt is cut off and requests fail with ETIMEDOUT. 2 s per attempt
+// keeps the race but lets slow connections finish.
+setDefaultAutoSelectFamilyAttemptTimeout(2_000);
 
 try {
   const config = loadConfig(process.env);
