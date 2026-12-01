@@ -59,6 +59,10 @@ export async function buildApp(
     if (error.statusCode === 429) {
       return reply.status(429).send(errorBody("RATE_LIMITED", "Too many requests. Try again in a minute."));
     }
+    // Fastify's own client errors (malformed JSON, wrong media type, body too large) keep their status.
+    if (error.statusCode !== undefined && error.statusCode >= 400 && error.statusCode < 500) {
+      return reply.status(error.statusCode).send(errorBody("VALIDATION_FAILED", error.message));
+    }
     request.log.error({ err: error, reqId: request.id }, "unhandled error");
     return reply.status(500).send(errorBody("INTERNAL", `Unexpected error (request ${request.id}).`));
   });

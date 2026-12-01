@@ -139,6 +139,19 @@ describe("/descriptions/:hash", () => {
   });
 });
 
+describe("client errors", () => {
+  it("answers malformed JSON with 400 VALIDATION_FAILED, not 500", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/phone-hash",
+      headers: { "content-type": "application/json", ...auth },
+      payload: "{not json",
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe("VALIDATION_FAILED");
+  });
+});
+
 describe("CORS", () => {
   const web = { origin: "https://app.example.org" };
   const preflight = (url: string, origin: string) =>
