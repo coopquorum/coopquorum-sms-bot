@@ -6,13 +6,12 @@ Last updated: 2026-12-01
 
 ## Status
 
-M3 is built and checked on testnet, on branch `m3-sms-voting`; its pull request is the next step.
+M3 is merged (#4) and checked on testnet (`docs/TESTNET.md`). M4 (Wave-ready) is on branch `m4-wave-ready`: nine issues are open (#5 to #13), labelled `wave`, a complexity (trivial 100, medium 150, high 200) and `security` where they close a gap in the project threat model (`coopquorum-contracts/docs/THREAT_MODEL.md`).
 
 ## Done in the last session
 
-- The SMS webhook for Twilio and Africa's Talking, votes through `vote_by_relay` with locked nonces, `BALANCE`, `LIST`, `HELP`, `UNAVAILABLE`, the description store, CORS for `WEB_ORIGIN`.
-- 170 tests, including database tests (PGlite locally, Postgres in CI).
-- Testnet: a YES vote by SMS on proposal 3 recorded, a duplicate delivery ignored, a repeat vote refused, a replayed nonce rejected (`docs/TESTNET.md`).
+- Issues: voting PIN (#5), holding votes from long-quiet numbers (#6), rate limit on `PUT /descriptions` (#7), personal expiring onboarding tokens (#8), an alarm for relay votes the bot did not send (#9), Swahili and Hausa replies (#10), relay fee balance in `/healthz` (#11), Prometheus metrics (#12), an onboarding-day guide (#13).
+- README links the threat model.
 
 ## In progress
 
@@ -20,7 +19,7 @@ M3 is built and checked on testnet, on branch `m3-sms-voting`; its pull request 
 
 ## Next step
 
-Open the M3 pull request and merge it after green CI. Then M4 in each repo: 20+ issues (read https://www.drips.network/blog/posts/creating-meaningful-issues first) and THREAT_MODEL.md (relay compromise, SIM swap, committee capture).
+Merge the M4 pull request. #9 (relay alarm) and #5 (PIN) are the most valuable security work here.
 
 ## Open questions
 
