@@ -1,8 +1,10 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Writable } from "node:stream";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { testDb } from "../test/db.js";
 import type { Db } from "./db.js";
 import { descriptionHash } from "./descriptions.js";
+import { twilioProvider, twilioSignature } from "./providers/twilio.js";
 import { phoneHash } from "./phone.js";
 import { buildApp } from "./server.js";
 
@@ -192,5 +194,95 @@ describe("CORS", () => {
     const res = await app.inject({ method: "GET", url: "/healthz", headers: web });
     expect(res.headers["access-control-allow-origin"]).toBeUndefined();
     expect((await preflight("/healthz", web.origin)).statusCode).toBe(404);
+  });
+});
+
+describe("POST /v1/sms/inbound/:provider", () => {
+  const token = "twilio-auth-token";
+  const url = "/v1/sms/inbound/twilio";
+  const fields = { MessageSid: "SM9", From: "+2348031234567", Body: "BALANCE" };
+  const form = new URLSearchParams(fields).toString();
+  const signature = twilioSignature(token, `https://sms.example.org${url}`, fields);
+  const handle = vi.fn(async () => "Co-op balance: 3,450 XLM.");
+  let smsApp: FastifyInstance;
+
+  beforeEach(async () => {
+    handle.mockClear();
+    smsApp = await buildApp(config, { db, sms: { provider: twilioProvider(token, "https://sms.example.org"), handle } });
+  });
+  afterEach(() => smsApp.close());
+
+  const post = (headers: Record<string, string>, payload = form, path = url) =>
+    smsApp.inject({
+      method: "POST",
+      url: path,
+      headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+      payload,
+    });
+
+  it("handles a signed message and replies with TwiML", async () => {
+    const res = await post({ "x-twilio-signature": signature });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toMatch(/^text\/xml/);
+    expect(res.body).toContain("<Message>Co-op balance: 3,450 XLM.</Message>");
+    expect(handle).toHaveBeenCalledWith("twilio", { messageId: "SM9", from: "+2348031234567", text: "BALANCE" });
+  });
+
+  it("rejects a bad signature with 401 and never handles the message", async () => {
+    const res = await post({ "x-twilio-signature": "AAAA" });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().error.code).toBe("UNAUTHORIZED");
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 UNKNOWN_PROVIDER for another provider", async () => {
+    const res = await post({ "x-twilio-signature": signature }, form, "/v1/sms/inbound/africastalking");
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe("UNKNOWN_PROVIDER");
+  });
+
+  it("refuses a signed request without the message fields", async () => {
+    const partial = { From: "+2348031234567" };
+    const res = await post(
+      { "x-twilio-signature": twilioSignature(token, `https://sms.example.org${url}`, partial) },
+      new URLSearchParams(partial).toString(),
+    );
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("accepts forms only on the webhook", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/phone-hash",
+      headers: { "content-type": "application/x-www-form-urlencoded", ...auth },
+      payload: "phone=%2B2348031234567",
+    });
+    expect(res.statusCode).toBe(415);
+  });
+
+  it("never logs the query string or the body", async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk, _enc, cb) {
+        lines.push(String(chunk));
+        cb();
+      },
+    });
+    const logged = await buildApp(
+      config,
+      { db, sms: { provider: twilioProvider(token, "https://sms.example.org"), handle } },
+      { logger: { level: "info", stream } },
+    );
+    await logged.inject({
+      method: "POST",
+      url: `${url}?token=secret-in-query`,
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: form,
+    });
+    await logged.close();
+    const all = lines.join("");
+    expect(all).toContain("/v1/sms/inbound/twilio");
+    expect(all).not.toContain("secret-in-query");
+    expect(all).not.toContain("2348031234567");
   });
 });
