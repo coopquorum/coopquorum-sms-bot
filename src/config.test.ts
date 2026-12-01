@@ -9,6 +9,12 @@ const validEnv = {
   PHONE_HASH_PEPPER: "ab".repeat(32),
   DEFAULT_COUNTRY_CODE: "234",
   ONBOARDING_TOKEN: "t".repeat(32),
+  TREASURY_ID: "CD7Q44I7BD4OEF3VL5HI23CD4V54VBESI6Y5FZZ6DRU7QGJ4IPGVSRLU",
+  WEB_ORIGIN: "https://app.example.org",
+  RELAY_SECRET_KEY: `S${"A".repeat(55)}`,
+  SMS_PROVIDER: "twilio",
+  SMS_WEBHOOK_SECRET: "w".repeat(32),
+  PUBLIC_URL: "https://sms.example.org/",
 };
 
 describe("loadConfig", () => {
@@ -18,11 +24,25 @@ describe("loadConfig", () => {
     expect(config.LOG_LEVEL).toBe("info");
     expect(config.ASSET_CODE).toBe("XLM");
     expect(config.ASSET_DECIMALS).toBe(7);
-    expect(config.TREASURY_ID).toBeUndefined();
+    expect(config.PUBLIC_URL).toBe("https://sms.example.org");
+    expect(config.SMS_PROVIDER_API_KEY).toBeUndefined();
   });
 
-  it("treats an empty TREASURY_ID as unset", () => {
-    expect(loadConfig({ ...validEnv, TREASURY_ID: "" }).TREASURY_ID).toBeUndefined();
+  it("requires API credentials for Africa's Talking", () => {
+    const at = { ...validEnv, SMS_PROVIDER: "africastalking" };
+    expect(() => loadConfig(at)).toThrow("SMS_PROVIDER_API_KEY");
+    expect(() => loadConfig({ ...at, SMS_PROVIDER_API_KEY: "k", SMS_PROVIDER_USERNAME: "" })).toThrow(
+      "SMS_PROVIDER_USERNAME",
+    );
+    expect(loadConfig({ ...at, SMS_PROVIDER_API_KEY: "k", SMS_PROVIDER_USERNAME: "sandbox" }).SMS_PROVIDER).toBe(
+      "africastalking",
+    );
+  });
+
+  it("normalizes WEB_ORIGIN to an origin", () => {
+    expect(loadConfig({ ...validEnv, WEB_ORIGIN: "https://app.example.org/" }).WEB_ORIGIN).toBe(
+      "https://app.example.org",
+    );
   });
 
   it.each([
@@ -35,6 +55,13 @@ describe("loadConfig", () => {
     ["PHONE_HASH_PEPPER", "zz".repeat(32)],
     ["DEFAULT_COUNTRY_CODE", "+234"],
     ["ONBOARDING_TOKEN", "short"],
+    ["TREASURY_ID", ""],
+    ["WEB_ORIGIN", "https://app.example.org/onboarding"],
+    ["WEB_ORIGIN", "*"],
+    ["RELAY_SECRET_KEY", `G${"A".repeat(55)}`],
+    ["SMS_PROVIDER", "nexmo"],
+    ["SMS_WEBHOOK_SECRET", "short"],
+    ["PUBLIC_URL", "sms.example.org"],
   ])("rejects a bad %s and names it", (key, value) => {
     expect(() => loadConfig({ ...validEnv, [key]: value })).toThrow(ConfigError);
     expect(() => loadConfig({ ...validEnv, [key]: value })).toThrow(key);
