@@ -80,17 +80,20 @@ Each reply fits in one 160-character SMS when placeholders are filled with typic
 | `NOT_REGISTERED` | `This phone is not registered to vote. Ask your committee to register it.` |
 | `RATE_LIMITED` | `Too many messages. Please wait an hour and try again.` |
 | `VOTE_FAILED` | `Could not record your vote on #{id}: {reason}` |
+| `UNAVAILABLE` | `The co-op service cannot reach the network right now. Please try again later.` |
 
 `{title}` is the proposal's title from the description store, cut to 40 characters. A proposal whose description is not in the store is shown as `proposal {id}`.
 
-For `VOTE_FAILED`, `{reason}` is the short form of the contract error: `voting has closed`, `you already voted`, `no such proposal`, or `you joined after this proposal`. Any other failure reads `please try again later` and is logged.
+For `VOTE_FAILED`, `{reason}` is the short form of the contract error: `voting has closed`, `you already voted`, `no such proposal`, or `you joined after this proposal`. Any other failure reads `please try again later` and is logged. A vote that was sent but whose result is not known yet also reads `please try again later`; sending it again gets `you already voted` once it has landed.
+
+`UNAVAILABLE` answers `BALANCE`, `LIST` or the member lookup when the network cannot be reached.
 
 ## Vote flow
 
-1. Verify the webhook signature, then store the provider message id. A duplicate stops here.
-2. Normalize the sender's number and compute `phone_hash`. Look up the member with the treasury's `member_by_phone(phone_hash)`. If there is none, reply `NOT_REGISTERED`.
-3. Parse the command.
-4. Check the rate limit: count this phone hash's messages in the last hour, including this one. The 11th gets `RATE_LIMITED`; later ones get no reply.
+1. Verify the webhook signature. Normalize the sender's number (a number that cannot be normalized gets no reply) and compute `phone_hash`. Parse the command.
+2. Store the provider message id with the phone hash and the parsed command. A duplicate stops here, with no reply.
+3. Check the rate limit before any network call: count this phone hash's messages in the last hour, including this one. The 11th gets `RATE_LIMITED`; later ones get no reply.
+4. Look up the member with the treasury's `member_by_phone(phone_hash)`. If there is none, reply `NOT_REGISTERED`.
 5. For a vote:
    - If `relay_votes` already has a `submitted` or `confirmed` vote by this member on this proposal, reply `VOTE_FAILED` with `you already voted` without touching the chain.
    - Take `nonce = max(sms_nonce(member) on chain, last nonce in the database) + 1` inside a database transaction that locks the member's row, and keep the lock until the vote is submitted, so two messages from one member never use the same nonce.
