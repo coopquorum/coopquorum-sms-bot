@@ -2,6 +2,14 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-01: How each SMS provider is authenticated and answered
+
+- Status: accepted
+- Context: The spec said "the provider's webhook signature", but Africa's Talking does not sign webhooks. Twilio signs them over the public URL.
+- Options: IP allow-lists (brittle, providers change ranges); basic auth in the callback URL (not supported everywhere); a token in the callback URL's query string.
+- Decision: Twilio: check `X-Twilio-Signature` over `PUBLIC_URL` + path and the sorted form fields, and reply with TwiML in the response (no outbound API call). Africa's Talking: `?token=<SMS_WEBHOOK_SECRET>`, compared in constant time, and replies through its messaging API. Request logs never include query strings.
+- Consequences: Rotating `SMS_WEBHOOK_SECRET` for Africa's Talking means updating the callback URL in its dashboard at the same time. The token is as secret as the URL, so the URL must only be configured over HTTPS.
+
 ## 2026-12-01: Database tests run on PGlite locally and Postgres in CI
 
 - Status: accepted
