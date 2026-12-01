@@ -13,6 +13,7 @@ All notable changes to this repo are recorded here. The format follows Keep a Ch
 - M3: SMS votes cast with `vote_by_relay`, nonce = max(chain, database) + 1 under a row lock; duplicate deliveries processed once; repeat votes answered from the database; 10 messages an hour per phone, checked before any network call; `BALANCE`, `LIST`, `HELP` and an `UNAVAILABLE` reply for outages.
 - M3: `PUT`/`GET /descriptions/:hash` (the description store) and CORS for `WEB_ORIGIN` on the browser-facing routes.
 - M3: database tests on PGlite locally and Postgres in CI; `scripts/simulate-sms.ts` and the testnet record in `docs/TESTNET.md`.
+- M4: nine Wave issues (#5 to #13) with complexity labels; the README links the project threat model.
 
 ### Fixed
 
