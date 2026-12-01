@@ -1,12 +1,30 @@
-// Fastify app. Routes and error shapes follow docs/API.md. M0 serves
-// /healthz and /v1/phone-hash; M3 adds the SMS webhook and description store.
+// Fastify app. Routes and error shapes follow docs/API.md.
 import { timingSafeEqual } from "node:crypto";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyServerOptions } from "fastify";
 import type { Config } from "./config.js";
+import type { Db } from "./db.js";
+import { descriptionHash, findDescription, lengthsValid, saveDescription } from "./descriptions.js";
 import { InvalidPhoneError, lastFour, normalizePhone, phoneHash } from "./phone.js";
 
 export type AppConfig = Pick<Config, "PHONE_HASH_PEPPER" | "DEFAULT_COUNTRY_CODE" | "ONBOARDING_TOKEN">;
+
+export interface AppDeps {
+  db: Db;
+}
+
+const hashParams = {
+  type: "object",
+  required: ["hash"],
+  properties: { hash: { type: "string", pattern: "^[0-9a-f]{64}$" } },
+} as const;
+
+const descriptionSchema = {
+  type: "object",
+  required: ["title", "body"],
+  additionalProperties: false,
+  properties: { title: { type: "string" }, body: { type: "string" } },
+} as const;
 
 function errorBody(code: string, message: string) {
   return { error: { code, message } };
@@ -18,7 +36,11 @@ function tokenMatches(header: string | undefined, token: string): boolean {
   return presented.length === expected.length && timingSafeEqual(presented, expected);
 }
 
-export async function buildApp(config: AppConfig, options: FastifyServerOptions = {}): Promise<FastifyInstance> {
+export async function buildApp(
+  config: AppConfig,
+  deps: AppDeps,
+  options: FastifyServerOptions = {},
+): Promise<FastifyInstance> {
   const app = Fastify({
     ...options,
     // Never log request bodies: they can contain phone numbers.
@@ -84,6 +106,36 @@ export async function buildApp(config: AppConfig, options: FastifyServerOptions 
         }
         throw error;
       }
+    },
+  );
+
+  app.put<{ Params: { hash: string }; Body: { title: string; body: string } }>(
+    "/descriptions/:hash",
+    { schema: { params: hashParams, body: descriptionSchema } },
+    async (request, reply) => {
+      const d = { title: request.body.title, body: request.body.body };
+      if (!lengthsValid(d)) {
+        return reply
+          .status(400)
+          .send(errorBody("VALIDATION_FAILED", "title must be 1-120 characters and body 1-20,000."));
+      }
+      if (descriptionHash(d) !== request.params.hash) {
+        return reply.status(400).send(errorBody("HASH_MISMATCH", "The description does not hash to this address."));
+      }
+      const result = await saveDescription(deps.db, request.params.hash, d);
+      return reply.status(result === "created" ? 201 : 200).send({ hash: request.params.hash });
+    },
+  );
+
+  app.get<{ Params: { hash: string } }>(
+    "/descriptions/:hash",
+    { schema: { params: hashParams } },
+    async (request, reply) => {
+      const d = await findDescription(deps.db, request.params.hash);
+      if (!d) return reply.status(404).send(errorBody("NOT_FOUND", "No description is stored under this hash."));
+      // Content-addressed: the text for a hash never changes.
+      void reply.header("cache-control", "public, max-age=31536000, immutable");
+      return { title: d.title, body: d.body };
     },
   );
 
