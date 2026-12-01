@@ -1,5 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
+import { testDb } from "../test/db.js";
+import type { Db } from "./db.js";
+import { descriptionHash } from "./descriptions.js";
 import { phoneHash } from "./phone.js";
 import { buildApp } from "./server.js";
 
@@ -11,9 +14,15 @@ const config = {
 const auth = { authorization: `Bearer ${config.ONBOARDING_TOKEN}` };
 
 let app: FastifyInstance;
+let db: Db;
+
+beforeAll(async () => {
+  db = await testDb();
+});
+afterAll(() => db.close());
 
 beforeEach(async () => {
-  app = await buildApp(config);
+  app = await buildApp(config, { db });
 });
 
 afterEach(async () => {
@@ -81,5 +90,50 @@ describe("unknown routes", () => {
     const res = await app.inject({ method: "GET", url: "/nope" });
     expect(res.statusCode).toBe(404);
     expect(res.json().error.code).toBe("NOT_FOUND");
+  });
+});
+
+describe("/descriptions/:hash", () => {
+  const d = { title: "Hire a truck", body: "For the harvest, two days." };
+  const hash = descriptionHash(d);
+
+  it("stores a description (201), accepts it again (200) and serves it", async () => {
+    const put = () => app.inject({ method: "PUT", url: `/descriptions/${hash}`, payload: d });
+    expect((await put()).statusCode).toBe(201);
+    const again = await put();
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toEqual({ hash });
+
+    const got = await app.inject({ method: "GET", url: `/descriptions/${hash}` });
+    expect(got.statusCode).toBe(200);
+    expect(got.json()).toEqual(d);
+    expect(got.headers["cache-control"]).toContain("immutable");
+  });
+
+  it("rejects text that does not hash to the address", async () => {
+    const res = await app.inject({ method: "PUT", url: `/descriptions/${"0".repeat(64)}`, payload: d });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe("HASH_MISMATCH");
+  });
+
+  it.each([
+    ["an empty title", { title: "", body: "b" }],
+    ["a 121-character title", { title: "t".repeat(121), body: "b" }],
+    ["a missing body", { title: "t" }],
+    ["an extra field", { title: "t", body: "b", photo: "x" }],
+    ["a number for the title", { title: 5, body: "b" }],
+  ])("rejects %s", async (_name, payload) => {
+    const res = await app.inject({ method: "PUT", url: `/descriptions/${hash}`, payload });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("rejects a malformed hash and returns 404 for an unknown one", async () => {
+    expect((await app.inject({ method: "GET", url: "/descriptions/ABC" })).json().error.code).toBe(
+      "VALIDATION_FAILED",
+    );
+    const missing = await app.inject({ method: "GET", url: `/descriptions/${"f".repeat(64)}` });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json().error.code).toBe("NOT_FOUND");
   });
 });
