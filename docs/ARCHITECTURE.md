@@ -29,23 +29,31 @@ Filled in at M0 from `docs/API.md`: one row per module or contract, with its pat
 | Component | Path | Responsibility |
 | --- | --- | --- |
 | Configuration | `src/config.ts` | Validates the environment at start-up (zod) and names any bad variable |
-| HTTP server | `src/server.ts` | Fastify app: `/healthz`, `/v1/phone-hash`; the webhook and description routes arrive at M3 |
+| HTTP server | `src/server.ts` | Fastify app: `/healthz`, `/v1/phone-hash`, the SMS webhook, `/descriptions/:hash`, CORS for `WEB_ORIGIN`; request logs without query strings or bodies |
+| SMS handling | `src/sms.ts` | One inbound SMS, end to end, as "Vote flow" in `docs/API.md` |
+| Providers | `src/providers/` | Twilio (signature, TwiML replies) and Africa's Talking (callback token, replies through its API) behind one `SmsProvider` interface |
+| Relay votes | `src/relay-votes.ts` | Nonce under a row lock held until submission; repeat votes answered from the database |
+| Inbound log | `src/inbound.ts` | Deduplication, hourly counts per phone hash, outcomes |
+| Description store | `src/descriptions.ts` | Canonical JSON, sha256, storage |
+| Database | `src/db.ts` | The `Db` interface (queries and transactions) on a `pg` pool; tests use real Postgres or PGlite (`test/db.ts`) |
+| Wiring | `src/wire.ts`, `src/index.ts` | Builds the configured provider and the handler's dependencies at start-up |
 | Phone hashing | `src/phone.ts` | E.164 normalization; HMAC-SHA256 with the pepper |
 | Command parser | `src/commands.ts` | `YES 12`, `NO 12`, `BALANCE`, `LIST`, `HELP`, and the Swahili and Hausa aliases |
 | Replies | `src/messages/en.ts` | Reply texts, each within one SMS |
 | Schema | `migrations/` | PostgreSQL tables from `docs/API.md` |
-| Stellar client | `src/stellar/` (M3) | RPC, generated treasury bindings, relay signing |
+| Stellar client | `src/treasury.ts` | The only RPC module: view calls by simulation, and `vote_by_relay` simulated, signed as the relay and polled. Hand-written encoding rather than generated bindings: the bot calls seven functions |
 
 ## Data flow
 
-See "Vote flow" in `docs/API.md`: signature check, then deduplication, hash and member lookup, parse, nonce under a row lock, simulate, sign as the relay, submit, record, reply.
+See "Vote flow" in `docs/API.md`: authenticate the webhook, hash the number and parse, deduplicate, rate-limit (before any network call), look up the member, then for a vote: the nonce under a row lock, simulate, sign as the relay, submit, record, reply.
 
 ## Trust boundaries
 
 | Boundary | What crosses it | How it is checked |
 | --- | --- | --- |
 | User wallet to contract | signed invocation | `require_auth` on the acting address |
-| SMS gateway to bot | webhook | Provider signature checked with `SMS_WEBHOOK_SECRET` before parsing (M3) |
+| SMS gateway to bot | webhook | Twilio's signature, or Africa's Talking's callback token, checked with `SMS_WEBHOOK_SECRET` before anything is parsed |
+| Web app to bot | descriptions | The store re-hashes every description and refuses a mismatch; CORS allows only `WEB_ORIGIN` |
 | Web onboarding to bot | phone number | Bearer `ONBOARDING_TOKEN`, rate limited, never logged |
 | Bot to treasury | `vote_by_relay` | The contract checks the relay address, the member's registration and the nonce. The relay can only vote. |
 | Phone number to chain | phone hash | HMAC with a pepper that never leaves the bot, so the on-chain hash cannot be brute-forced |
@@ -65,6 +73,7 @@ See "Vote flow" in `docs/API.md`: signature check, then deduplication, hash and 
 | Stellar RPC (testnet) | member lookup, simulation, submission | Votes fail with `VOTE_FAILED: please try again later`; the member can resend, and the nonce makes that safe |
 | SMS gateway | inbound and outbound SMS | No SMS voting; members can still vote in the web app |
 | PostgreSQL | deduplication, nonces, descriptions | `/healthz` stays up, but webhooks return 500 so the provider retries |
+| Stellar RPC, during a read | `BALANCE`, `LIST`, member lookup | The reply is `UNAVAILABLE` |
 
 ## Deployment
 
