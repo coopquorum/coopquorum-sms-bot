@@ -7,7 +7,7 @@ import type { Db } from "./db.js";
 import { descriptionHash, findDescription, lengthsValid, saveDescription } from "./descriptions.js";
 import { InvalidPhoneError, lastFour, normalizePhone, phoneHash } from "./phone.js";
 
-export type AppConfig = Pick<Config, "PHONE_HASH_PEPPER" | "DEFAULT_COUNTRY_CODE" | "ONBOARDING_TOKEN">;
+export type AppConfig = Pick<Config, "PHONE_HASH_PEPPER" | "DEFAULT_COUNTRY_CODE" | "ONBOARDING_TOKEN" | "WEB_ORIGIN">;
 
 export interface AppDeps {
   db: Db;
@@ -62,6 +62,28 @@ export async function buildApp(
     request.log.error({ err: error, reqId: request.id }, "unhandled error");
     return reply.status(500).send(errorBody("INTERNAL", `Unexpected error (request ${request.id}).`));
   });
+
+  // CORS (docs/API.md): only the browser-facing routes, only for WEB_ORIGIN.
+  const corsRoute = (url: string) => url === "/v1/phone-hash" || url.startsWith("/descriptions/");
+  app.addHook("onRequest", async (request, reply) => {
+    const path = request.url.split("?")[0]!;
+    if (!corsRoute(path)) return;
+    void reply.header("vary", "Origin");
+    if (request.headers.origin !== config.WEB_ORIGIN) return;
+    void reply.header("access-control-allow-origin", config.WEB_ORIGIN);
+    if (request.method === "OPTIONS") {
+      return reply
+        .header("access-control-allow-methods", path === "/v1/phone-hash" ? "POST" : "GET, PUT")
+        .header("access-control-allow-headers", "authorization, content-type")
+        .header("access-control-max-age", "600")
+        .status(204)
+        .send();
+    }
+  });
+  // Preflights from any other origin end here, with no CORS headers.
+  for (const url of ["/v1/phone-hash", "/descriptions/:hash"]) {
+    app.options(url, async (_request, reply) => reply.status(204).send());
+  }
 
   app.setNotFoundHandler((_request, reply) => reply.status(404).send(errorBody("NOT_FOUND", "No such route.")));
 
