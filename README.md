@@ -7,7 +7,7 @@ CoopQuorum is a shared treasury for farmer and worker co-operatives. Members wit
 ## Status
 
 - **M0 (bootstrap):** done. Service skeleton, the full API spec, phone hashing, the command parser, reply texts, the database schema and CI.
-- **M3 (SMS bot):** next. A simulated SMS vote recorded on testnet, with replayed SMS rejected.
+- **M3 (SMS bot):** in review. The SMS webhook (Twilio and Africa's Talking), `YES`/`NO` votes cast with `vote_by_relay` under locked nonces, `BALANCE`, `LIST` and `HELP`, the description store and CORS for the web app. Checked on testnet: a vote by SMS recorded, duplicate deliveries ignored, repeat votes and a replayed relay nonce refused ([`docs/TESTNET.md`](docs/TESTNET.md)).
 
 Unaudited. Testnet only.
 
@@ -23,6 +23,12 @@ flowchart LR
 | Path | What it is |
 | --- | --- |
 | `src/server.ts` | Fastify app and routes |
+| `src/sms.ts` | One inbound SMS, end to end: dedupe, rate limit, member lookup, command, reply |
+| `src/relay-votes.ts` | Casting a vote as the relay with a locked, never-reused nonce |
+| `src/treasury.ts` | The only module that talks to Stellar RPC |
+| `src/providers/` | Twilio and Africa's Talking: webhook authentication, parsing, replies |
+| `src/descriptions.ts` | The description store |
+| `src/inbound.ts` | Webhook deduplication, hourly counts and the audit trail |
 | `src/config.ts` | Environment validation |
 | `src/phone.ts` | E.164 normalization and HMAC phone hashing |
 | `src/commands.ts` | SMS command parser |
@@ -43,7 +49,14 @@ DATABASE_URL=postgres://coopquorum:coopquorum@localhost:5432/coopquorum npm run 
 node --env-file=.env --import tsx src/index.ts      # http://localhost:8080/healthz
 ```
 
-The checks CI runs:
+To try an SMS vote against the testnet treasury without an SMS provider (needs the testnet keys from `coopquorum-contracts/docs/TESTNET.md`):
+
+```bash
+npx tsx scripts/simulate-sms.ts --hash "+234 800 000 0003"     # the hash to register for the test phone
+RELAY_SECRET_KEY=$(stellar keys show coopquorum-relay) npx tsx scripts/simulate-sms.ts <proposal-id> "+234 800 000 0003"
+```
+
+The checks CI runs (`npm test` needs no database: without `DATABASE_URL` it uses PGlite):
 
 ```bash
 npm run lint

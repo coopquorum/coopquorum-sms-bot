@@ -2,6 +2,29 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-01: A hand-written treasury client instead of generated bindings
+
+- Status: accepted
+- Context: `docs/ARCHITECTURE.md` planned generated TypeScript bindings for the treasury. The bot calls seven functions: six views and `vote_by_relay`.
+- Decision: `src/treasury.ts` encodes the arguments and decodes the results by hand with `@stellar/stellar-sdk` 17.4.0, the same version and pattern as the web app's `lib/stellar.ts`, with tests on a fake RPC server.
+- Consequences: No generated code to regenerate and review on every contract change. A contract change to these functions needs a matching change here; the testnet simulation (`scripts/simulate-sms.ts`) catches a mismatch, as it caught the `Rejected` status name.
+
+## 2026-12-01: How each SMS provider is authenticated and answered
+
+- Status: accepted
+- Context: The spec said "the provider's webhook signature", but Africa's Talking does not sign webhooks. Twilio signs them over the public URL.
+- Options: IP allow-lists (brittle, providers change ranges); basic auth in the callback URL (not supported everywhere); a token in the callback URL's query string.
+- Decision: Twilio: check `X-Twilio-Signature` over `PUBLIC_URL` + path and the sorted form fields, and reply with TwiML in the response (no outbound API call). Africa's Talking: `?token=<SMS_WEBHOOK_SECRET>`, compared in constant time, and replies through its messaging API. Request logs never include query strings.
+- Consequences: Rotating `SMS_WEBHOOK_SECRET` for Africa's Talking means updating the callback URL in its dashboard at the same time. The token is as secret as the URL, so the URL must only be configured over HTTPS.
+
+## 2026-12-01: Database tests run on PGlite locally and Postgres in CI
+
+- Status: accepted
+- Context: The database code needs tests against real Postgres (constraints, row locks, unique violations). Docker is not always running on contributors' machines.
+- Options: tests only in CI; an in-memory fake (pg-mem, which does not implement row locks faithfully); PGlite, real Postgres compiled to WebAssembly.
+- Decision: `test/db.ts` gives each test file a fresh migrated database: a new schema on `DATABASE_URL` when it is set (CI runs a Postgres 17 service), PGlite otherwise. The code depends only on the small `Db` interface in `src/db.ts`.
+- Consequences: `npm test` works with no setup. PGlite is single-connection, so tests of two connections racing for a lock only run against real Postgres (they are skipped without `DATABASE_URL`). PGlite takes a few seconds to start, hence the 60 s hook timeout.
+
 ## 2026-11-30: Phone hash is an HMAC with a bot-held pepper
 
 - Status: accepted

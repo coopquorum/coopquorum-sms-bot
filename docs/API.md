@@ -41,7 +41,10 @@ Rules:
 - **`/v1/phone-hash`** is rate limited to 30 requests a minute per IP address. It never logs the phone number. `last4` is the last four digits, for the committee to confirm out loud.
 - **`/v1/sms/inbound/:provider`**
   - `:provider` is one of `africastalking` or `twilio`, selected by `SMS_PROVIDER`.
-  - A request whose signature check fails gets a `401` and is never parsed.
+  - A request whose authentication fails gets a `401` and is never parsed. How each provider authenticates:
+    - **`twilio`**: the `X-Twilio-Signature` header must equal base64 HMAC-SHA1, keyed with `SMS_WEBHOOK_SECRET` (the Twilio auth token), of `PUBLIC_URL` + the request path, followed by every form field name and value sorted by name, as Twilio documents. Fields used: `MessageSid`, `From`, `Body`.
+    - **`africastalking`**: Africa's Talking does not sign webhooks, so the callback URL carries the secret: `?token=<SMS_WEBHOOK_SECRET>`, compared in constant time. The query string is never logged. Fields used: `id`, `from`, `text`.
+  - **Replies.** For `twilio` the reply is the webhook response itself: TwiML `<Response><Message>…</Message></Response>` (`text/xml`), or an empty `<Response/>` when there is nothing to send. For `africastalking` the response is an empty `200` and the reply is sent through its SMS API (`POST /version1/messaging`, `api.sandbox.africastalking.com` when `SMS_PROVIDER_USERNAME` is `sandbox`). A failed send is logged, never retried by sending twice.
   - The provider's message id is stored, so a webhook delivered twice is processed once.
   - Inbound SMS is rate limited to 10 messages an hour per phone hash. Further messages get the `RATE_LIMITED` reply once, then nothing.
 - **CORS.** The web app calls `/v1/phone-hash` and `/descriptions/:hash` from the browser. Those routes answer CORS requests from `WEB_ORIGIN` only, allowing the `Authorization` and `Content-Type` headers; every other origin gets no CORS headers. The webhook and `/healthz` never send CORS headers.
@@ -58,7 +61,7 @@ Commands are case-insensitive and ignore extra spaces and a `#` before the numbe
 | --- | --- | --- |
 | `YES <id>` / `NO <id>` | `vote_by_relay(relay, member, id, support, nonce)` | `VOTE_RECORDED` |
 | `BALANCE` | reads `balance()` | `BALANCE` |
-| `LIST` | the 5 newest proposals whose status is `Voting` | `LIST` or `LIST_EMPTY` |
+| `LIST` | the 5 newest proposals whose status is `Voting`, looking at most at the 50 newest proposals | `LIST` or `LIST_EMPTY` |
 | `HELP`, or anything not recognised | none | `HELP` |
 
 The words `Y`, `N`, `NDIYO`/`HAPANA` (Swahili) and `EH`/`A'A` (Hausa) are accepted as aliases for `YES` and `NO`. Replies are in English at M0; Swahili and Hausa replies are starter issue 5.
@@ -77,19 +80,26 @@ Each reply fits in one 160-character SMS when placeholders are filled with typic
 | `NOT_REGISTERED` | `This phone is not registered to vote. Ask your committee to register it.` |
 | `RATE_LIMITED` | `Too many messages. Please wait an hour and try again.` |
 | `VOTE_FAILED` | `Could not record your vote on #{id}: {reason}` |
+| `UNAVAILABLE` | `The co-op service cannot reach the network right now. Please try again later.` |
 
-For `VOTE_FAILED`, `{reason}` is the short form of the contract error: `voting has closed`, `you already voted`, `no such proposal`, or `you joined after this proposal`. Any other failure reads `please try again later` and is logged.
+`{title}` is the proposal's title from the description store, cut to 40 characters. A proposal whose description is not in the store is shown as `proposal {id}`.
+
+For `VOTE_FAILED`, `{reason}` is the short form of the contract error: `voting has closed`, `you already voted`, `no such proposal`, or `you joined after this proposal`. Any other failure reads `please try again later` and is logged. A vote that was sent but whose result is not known yet also reads `please try again later`; sending it again gets `you already voted` once it has landed.
+
+`UNAVAILABLE` answers `BALANCE`, `LIST` or the member lookup when the network cannot be reached.
 
 ## Vote flow
 
-1. Verify the webhook signature, then store the provider message id. A duplicate stops here.
-2. Normalize the sender's number and compute `phone_hash`. Look up the member with the treasury's `member_by_phone(phone_hash)`. If there is none, reply `NOT_REGISTERED`.
-3. Parse the command.
-4. For a vote:
-   - Take `nonce = max(sms_nonce(member) on chain, last nonce in the database) + 1` inside a database transaction that locks the member's row.
+1. Verify the webhook signature. Normalize the sender's number (a number that cannot be normalized gets no reply) and compute `phone_hash`. Parse the command.
+2. Store the provider message id with the phone hash and the parsed command. A duplicate stops here, with no reply.
+3. Check the rate limit before any network call: count this phone hash's messages in the last hour, including this one. The 11th gets `RATE_LIMITED`; later ones get no reply.
+4. Look up the member with the treasury's `member_by_phone(phone_hash)`. If there is none, reply `NOT_REGISTERED`.
+5. For a vote:
+   - If `relay_votes` already has a `submitted` or `confirmed` vote by this member on this proposal, reply `VOTE_FAILED` with `you already voted` without touching the chain.
+   - Take `nonce = max(sms_nonce(member) on chain, last nonce in the database) + 1` inside a database transaction that locks the member's row, and keep the lock until the vote is submitted, so two messages from one member never use the same nonce.
    - Build `vote_by_relay`, simulate it, sign it with `RELAY_SECRET_KEY`, and submit it.
-   - Record the transaction hash and the result.
-5. Reply.
+   - Record the transaction hash and the result. A vote that failed can be sent again.
+6. Reply, and set the message's `status` (`replied`, `failed`, `rate_limited` or `not_registered`).
 
 The raw phone number is used only in memory during the request. The database stores the phone hash, never the number.
 
@@ -107,7 +117,7 @@ The raw phone number is used only in memory during the request. The database sto
 | Variable | Meaning |
 | --- | --- |
 | `STELLAR_NETWORK`, `STELLAR_RPC_URL`, `STELLAR_NETWORK_PASSPHRASE` | Network |
-| `TREASURY_ID` | The treasury contract (`C...`) |
+| `TREASURY_ID` | The treasury contract (`C...`). Required from M3 |
 | `ASSET_CODE`, `ASSET_DECIMALS` | For the `BALANCE` reply |
 | `DATABASE_URL` | PostgreSQL |
 | `PORT`, `LOG_LEVEL` | Service |
@@ -118,7 +128,8 @@ The raw phone number is used only in memory during the request. The database sto
 | `WEB_ORIGIN` | The web app's origin, for example `https://app.example.org`, allowed by CORS |
 | `SMS_PROVIDER` | `africastalking` or `twilio` |
 | `SMS_PROVIDER_API_KEY`, `SMS_PROVIDER_USERNAME`, `SMS_PROVIDER_SENDER` | Provider credentials and sender id |
-| `SMS_WEBHOOK_SECRET` | The secret the provider signs webhooks with |
+| `SMS_WEBHOOK_SECRET` | The Twilio auth token, or the Africa's Talking callback token; 16+ characters |
+| `PUBLIC_URL` | The bot's public base URL as the provider calls it, for example `https://sms.example.org` (Twilio signs it) |
 
 The service validates every variable at start-up and exits with a message naming the bad one.
 
