@@ -10,6 +10,7 @@ const config = {
   PHONE_HASH_PEPPER: "ab".repeat(32),
   DEFAULT_COUNTRY_CODE: "234",
   ONBOARDING_TOKEN: "o".repeat(40),
+  WEB_ORIGIN: "https://app.example.org",
 };
 const auth = { authorization: `Bearer ${config.ONBOARDING_TOKEN}` };
 
@@ -135,5 +136,48 @@ describe("/descriptions/:hash", () => {
     const missing = await app.inject({ method: "GET", url: `/descriptions/${"f".repeat(64)}` });
     expect(missing.statusCode).toBe(404);
     expect(missing.json().error.code).toBe("NOT_FOUND");
+  });
+});
+
+describe("CORS", () => {
+  const web = { origin: "https://app.example.org" };
+  const preflight = (url: string, origin: string) =>
+    app.inject({
+      method: "OPTIONS",
+      url,
+      headers: { origin, "access-control-request-method": "POST", "access-control-request-headers": "authorization" },
+    });
+
+  it("answers the web app's preflight for phone hashing and descriptions", async () => {
+    const res = await preflight("/v1/phone-hash", web.origin);
+    expect(res.statusCode).toBe(204);
+    expect(res.headers["access-control-allow-origin"]).toBe(web.origin);
+    expect(res.headers["access-control-allow-methods"]).toBe("POST");
+    expect(res.headers["access-control-allow-headers"]).toBe("authorization, content-type");
+    const d = await preflight(`/descriptions/${"a".repeat(64)}`, web.origin);
+    expect(d.headers["access-control-allow-methods"]).toBe("GET, PUT");
+  });
+
+  it("allows the web origin on actual requests", async () => {
+    const res = await app.inject({ method: "GET", url: `/descriptions/${"a".repeat(64)}`, headers: web });
+    expect(res.headers["access-control-allow-origin"]).toBe(web.origin);
+    expect(res.headers.vary).toBe("Origin");
+  });
+
+  it("sends no CORS headers to other origins", async () => {
+    const res = await preflight("/v1/phone-hash", "https://evil.example");
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+    const get = await app.inject({
+      method: "GET",
+      url: `/descriptions/${"a".repeat(64)}`,
+      headers: { origin: "https://evil.example" },
+    });
+    expect(get.headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("never sends CORS headers on /healthz", async () => {
+    const res = await app.inject({ method: "GET", url: "/healthz", headers: web });
+    expect(res.headers["access-control-allow-origin"]).toBeUndefined();
+    expect((await preflight("/healthz", web.origin)).statusCode).toBe(404);
   });
 });
