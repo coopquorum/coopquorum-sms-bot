@@ -125,9 +125,17 @@ describe("helpers", () => {
     expect(contractErrorCode(new Error("timeout"))).toBeUndefined();
   });
 
+  it.each(["Voting", "Rejected", "Passed", "Expired", "Executed", "Cancelled"])(
+    "decodes the contract status %s",
+    (name) => {
+      expect(decodeStatus([name])).toBe(name);
+    },
+  );
+
   it("decodes statuses and refuses unknown ones", () => {
     expect(decodeStatus(["Passed"])).toBe("Passed");
     expect(decodeStatus("Expired")).toBe("Expired");
     expect(() => decodeStatus(["Pending"])).toThrow();
+    expect(() => decodeStatus(["Failed"])).toThrow();
   });
 });

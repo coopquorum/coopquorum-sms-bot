@@ -15,7 +15,7 @@ import {
   xdr,
 } from "@stellar/stellar-sdk";
 
-export type ProposalStatus = "Voting" | "Passed" | "Failed" | "Executed" | "Cancelled" | "Expired";
+export type ProposalStatus = "Voting" | "Rejected" | "Passed" | "Expired" | "Executed" | "Cancelled";
 
 export interface Treasury {
   balance(): Promise<bigint>;
@@ -43,7 +43,8 @@ export class TreasuryError extends Error {
   }
 }
 
-const STATUSES: readonly ProposalStatus[] = ["Voting", "Passed", "Failed", "Executed", "Cancelled", "Expired"];
+// The contract's ProposalStatus, in SPEC.md order.
+const STATUSES: readonly ProposalStatus[] = ["Voting", "Rejected", "Passed", "Expired", "Executed", "Cancelled"];
 
 /** The contract error code in an RPC or host error message, e.g. "Error(Contract, #10)". */
 export function contractErrorCode(error: unknown): number | undefined {
