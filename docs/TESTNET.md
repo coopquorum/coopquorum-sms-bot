@@ -27,6 +27,14 @@ Each SMS is a webhook request signed the way Twilio signs them, handled by the r
 | `NO 3` (`SIM-VOTE-2`) | `Could not record your vote on #3: you already voted` | nothing sent: answered from `relay_votes` |
 | The relay's call replayed with nonce 2 | | refused in simulation: `Error(Contract, #10)` `ReplayedNonce` |
 
+A second run, after fixing `LIST` (see below), with an empty database, so the bot itself did not know about the vote:
+
+| SMS | Reply | On chain |
+| --- | --- | --- |
+| `BALANCE` | `Co-op balance: 100 XLM.` | read only |
+| `LIST` | `Open votes: #3 Testnet SMS vote demo; #2 Testnet SMS vote demo. Reply YES <number> or NO <number>.` | read only |
+| `YES 3` | `Could not record your vote on #3: you already voted` | refused in simulation with `AlreadyVoted` (#7); nothing sent |
+
 ## Proposal 2
 
 An earlier run, during a network outage, showed the outage handling: `BALANCE`, `LIST` and the vote got `UNAVAILABLE` or `please try again later`, and nothing was recorded. When the network came back mid-run, its follow-up `NO 2` was recorded. That is why founder 3 has a NO vote on proposal 2 (nonce 1).
