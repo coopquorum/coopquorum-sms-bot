@@ -2,6 +2,13 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-01: A hand-written treasury client instead of generated bindings
+
+- Status: accepted
+- Context: `docs/ARCHITECTURE.md` planned generated TypeScript bindings for the treasury. The bot calls seven functions: six views and `vote_by_relay`.
+- Decision: `src/treasury.ts` encodes the arguments and decodes the results by hand with `@stellar/stellar-sdk` 17.4.0, the same version and pattern as the web app's `lib/stellar.ts`, with tests on a fake RPC server.
+- Consequences: No generated code to regenerate and review on every contract change. A contract change to these functions needs a matching change here; the testnet simulation (`scripts/simulate-sms.ts`) catches a mismatch, as it caught the `Rejected` status name.
+
 ## 2026-12-01: How each SMS provider is authenticated and answered
 
 - Status: accepted
