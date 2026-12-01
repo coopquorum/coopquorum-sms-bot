@@ -25,6 +25,7 @@ export const replies = {
   notRegistered: () => "This phone is not registered to vote. Ask your committee to register it.",
   rateLimited: () => "Too many messages. Please wait an hour and try again.",
   voteFailed: (id: bigint, reason: string) => `Could not record your vote on #${id}: ${reason}`,
+  unavailable: () => "The co-op service cannot reach the network right now. Please try again later.",
 };
 
 /** Short reasons for VOTE_FAILED, keyed by treasury contract error code. */
