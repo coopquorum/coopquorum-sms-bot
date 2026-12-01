@@ -2,6 +2,14 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2026-12-01: Database tests run on PGlite locally and Postgres in CI
+
+- Status: accepted
+- Context: The database code needs tests against real Postgres (constraints, row locks, unique violations). Docker is not always running on contributors' machines.
+- Options: tests only in CI; an in-memory fake (pg-mem, which does not implement row locks faithfully); PGlite, real Postgres compiled to WebAssembly.
+- Decision: `test/db.ts` gives each test file a fresh migrated database: a new schema on `DATABASE_URL` when it is set (CI runs a Postgres 17 service), PGlite otherwise. The code depends only on the small `Db` interface in `src/db.ts`.
+- Consequences: `npm test` works with no setup. PGlite is single-connection, so tests of two connections racing for a lock only run against real Postgres (they are skipped without `DATABASE_URL`). PGlite takes a few seconds to start, hence the 60 s hook timeout.
+
 ## 2026-11-30: Phone hash is an HMAC with a bot-held pepper
 
 - Status: accepted
