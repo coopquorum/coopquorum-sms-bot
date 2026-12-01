@@ -6,12 +6,24 @@ import type { Config } from "./config.js";
 import type { Db } from "./db.js";
 import { descriptionHash, findDescription, lengthsValid, saveDescription } from "./descriptions.js";
 import { InvalidPhoneError, lastFour, normalizePhone, phoneHash } from "./phone.js";
+import type { InboundSms, SmsProvider } from "./providers/types.js";
 
 export type AppConfig = Pick<Config, "PHONE_HASH_PEPPER" | "DEFAULT_COUNTRY_CODE" | "ONBOARDING_TOKEN" | "WEB_ORIGIN">;
 
 export interface AppDeps {
   db: Db;
+  /** The SMS webhook; without it the route answers 404 UNKNOWN_PROVIDER. */
+  sms?: {
+    provider: SmsProvider;
+    handle(provider: string, sms: InboundSms): Promise<string | null>;
+  };
 }
+
+/** Request log lines carry the method and path only: query strings can hold the webhook token. */
+const requestSerializer = (req: { method: string; url: string }) => ({
+  method: req.method,
+  url: req.url.split("?")[0] ?? "",
+});
 
 const hashParams = {
   type: "object",
@@ -43,8 +55,14 @@ export async function buildApp(
 ): Promise<FastifyInstance> {
   const app = Fastify({
     ...options,
-    // Never log request bodies: they can contain phone numbers.
-    logger: options.logger ?? false,
+    // Never log request bodies (they can contain phone numbers) or query strings.
+    logger:
+      options.logger === undefined || options.logger === false
+        ? false
+        : {
+            ...(typeof options.logger === "object" ? options.logger : {}),
+            serializers: { req: requestSerializer },
+          },
     // Reject what the schema does not allow instead of silently fixing it:
     // no stripping of unknown fields, no number-to-string coercion.
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
@@ -132,6 +150,38 @@ export async function buildApp(
         }
         throw error;
       }
+    },
+  );
+
+  // SMS providers post forms. Only the webhook accepts them.
+  app.addContentTypeParser(
+    "application/x-www-form-urlencoded",
+    { parseAs: "string", bodyLimit: 16_384 },
+    (request, body, done) => {
+      if (!request.url.startsWith("/v1/sms/inbound/")) {
+        done(Object.assign(new Error("Unsupported Media Type"), { statusCode: 415 }), undefined);
+        return;
+      }
+      done(null, Object.fromEntries(new URLSearchParams(body as string)));
+    },
+  );
+
+  app.post<{ Params: { provider: string }; Body: Record<string, string> }>(
+    "/v1/sms/inbound/:provider",
+    async (request, reply) => {
+      const sms = deps.sms;
+      if (!sms || request.params.provider !== sms.provider.name) {
+        return reply.status(404).send(errorBody("UNKNOWN_PROVIDER", "No such SMS provider."));
+      }
+      const fields = typeof request.body === "object" && request.body !== null ? request.body : {};
+      if (!sms.provider.authenticate({ url: request.url, headers: request.headers, fields })) {
+        return reply.status(401).send(errorBody("UNAUTHORIZED", "The webhook could not be authenticated."));
+      }
+      const message = sms.provider.parse(fields);
+      if (!message) return reply.status(400).send(errorBody("VALIDATION_FAILED", "Missing message fields."));
+      const text = await sms.handle(sms.provider.name, message);
+      const response = await sms.provider.respond(message.from, text);
+      return reply.status(200).type(response.contentType).send(response.body);
     },
   );
 
