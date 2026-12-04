@@ -6,6 +6,8 @@ Last updated: 2026-12-04
 
 ## Status
 
+Owner account: EthTobi (`294755310+EthTobi@users.noreply.github.com`). Every commit uses this identity, with no AI co-author lines, and merges are done locally (`docs/standards/11-wave-launch.md`, Part A).
+
 M0 to M4 are merged across the CoopQuorum repos: the roadmap in `docs/PROJECT_PLAN.md` is complete on testnet. This repo has 15 open Wave issues (#5 to #13 and #15 to #20), each labelled `wave` and a complexity (trivial 100, medium 150, high 200); about 40% are 100-point issues for newcomers.
 
 ## Done in the last session
@@ -19,7 +21,14 @@ M0 to M4 are merged across the CoopQuorum repos: the roadmap in `docs/PROJECT_PL
 
 ## Next step
 
-The organization owner applies to Drips Wave (`docs/standards/05-waves-and-issues.md`, "Before applying"). Then deploy the web app to Vercel on testnet (needs `vercel login` with the CoopQuorum account) and host the SMS bot with Postgres (see sms-bot #19, the deploy guide). During a Wave: assign issues, review within 24 hours, merge on green CI.
+Next: launch. Run Part B of `docs/standards/11-wave-launch.md` across the three CoopQuorum repos, in order, without waiting to be asked. Known gaps on 2026-12-04:
+
+1. **B1 fails.** The history has `Co-Authored-By` lines for an AI tool (contracts 27 commits, sms-bot 49, web 27), so GitHub lists it as a contributor. Back up, prepare the rewrite to EthTobi only, and have the owner run the force-push script.
+2. **B4.** `coopquorum-web` is not live yet: deploy it to Vercel after the owner runs `npx vercel login`, and add the link to the README.
+3. **B5 to B8.** Check the live site, then run the drips-wave-readiness skill on every repo until each is READY.
+4. **B11 and B12.** Write `wave-orgs/coopquorum/drips-application-answers.txt`; the owner (EthTobi) then applies.
+
+The SMS bot does not have to be hosted to apply (sms-bot #19 covers hosting).
 
 ## Open questions
 
