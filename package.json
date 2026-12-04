@@ -1,6 +1,7 @@
 {
   "name": "coopquorum-sms-bot",
   "version": "0.1.0",
+  "description": "SMS voting bot for CoopQuorum: relays members' YES/NO votes to the Stellar treasury and never holds funds.",
   "private": true,
   "license": "Apache-2.0",
   "repository": {
