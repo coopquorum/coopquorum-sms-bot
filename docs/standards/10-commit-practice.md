@@ -84,7 +84,7 @@ Across M0 and M1 of a project's three repos, this produces a history in the rang
 ## Pushing and merging
 
 - Push the branch after every few batches once the repo has a GitHub remote and the owner has allowed pushing, so work is never only on one machine.
-- Open one pull request per milestone. Merge it with a merge commit or rebase-merge, not squash, so the batch history stays on the default branch.
+- Open one pull request per milestone. Merge it **locally** with `git merge --no-ff` and push `main`, not with GitHub's merge button or `gh pr merge`: those write the merge commit under the account's profile name and personal email. Never squash, so the batch history stays on the default branch. See `11-wave-launch.md`, A3.
 - Pull requests from Wave contributors are different: those are usually one issue each and may be squash-merged at the maintainer's choice.
 
 ## Do not
@@ -93,4 +93,5 @@ Across M0 and M1 of a project's three repos, this produces a history in the rang
 - Do not backdate commits or rewrite dates; GitHub shows push times anyway, and reviewers read history.
 - Do not commit generated build output, lockfile churn alone, or secrets.
 - Do not leave a commit that breaks the build "to fix in the next one".
-- Do not rewrite history on a branch others have pulled; add a fixing commit instead.
+- Do not rewrite history on a branch others have pulled; add a fixing commit instead. The one exception is the owner-approved identity rewrite in `11-wave-launch.md`, B1, which the owner pushes.
+- Do not add `Co-Authored-By:` lines for AI tools or "Generated with" lines.
