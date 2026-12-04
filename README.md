@@ -12,6 +12,15 @@ CoopQuorum is a shared treasury for farmer and worker co-operatives. Members wit
 
 Unaudited. Testnet only.
 
+## Testnet
+
+| What | Value |
+| --- | --- |
+| Treasury contract | [`CD7Q44I7BD4OEF3VL5HI23CD4V54VBESI6Y5FZZ6DRU7QGJ4IPGVSRLU`](https://stellar.expert/explorer/testnet/contract/CD7Q44I7BD4OEF3VL5HI23CD4V54VBESI6Y5FZZ6DRU7QGJ4IPGVSRLU) |
+| Network | Stellar testnet, RPC `https://soroban-testnet.stellar.org` |
+| SMS relay (`config.relay`) | `GC7RY4PN452R7CEJE5UIKLZD43IVRVR3CDCBST7XD36QXGTZKXKZY7IG` |
+| Deploy record | [coopquorum-contracts deployment table](https://github.com/coopquorum/coopquorum-contracts#deployment-testnet) (transaction, ledger, deployer) |
+
 ## Architecture
 
 ```mermaid
