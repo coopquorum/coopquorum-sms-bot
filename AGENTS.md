@@ -29,6 +29,7 @@ Until milestone M0 creates the project files, these commands will not run yet; M
 - `docs/standards/07-performance-checklist.md`: build within its budgets; put Lighthouse before/after numbers in any pull request that changes pages.
 - `docs/standards/09-agent-skills.md`: optional agent skills for this repo type and the built-in practices to follow without them.
 - `docs/standards/10-commit-practice.md`: commit in batches while building; batch order and examples.
+- `docs/standards/11-wave-launch.md`: commit identity from day one, and the Launch milestone (going live and preparing the Wave application) that you run by yourself after the last build milestone.
 
 ## Source of truth inside this repo
 
@@ -73,7 +74,9 @@ The next agent starts from `HANDOFF.md`, not from your conversation. Anything th
 - Commit in batches as you build, following `docs/standards/10-commit-practice.md`: one logical unit per commit (a function with its tests, a route, a screen, a spec change), each one building and passing its tests. Never one large commit at the end of a milestone, and never padding (empty, trivial or split-for-count commits, or backdating).
 - Conventional Commits: `type(scope): description`. Types: `feat`, `fix`, `test`, `docs`, `refactor`, `ci`, `chore`. Scopes are the module or contract name.
 - Stage named files, never `git add .`.
-- Use the git identity already configured on the machine. Do not change git config.
+- Commit only as the organization's owning GitHub account with its noreply email (`11-wave-launch.md`, A1). Check `git config user.name` and `user.email` before the first commit; setting these two is the only git config change allowed.
+- No AI attribution: no `Co-Authored-By:` trailer for any AI tool and no "Generated with" line in commits or pull request bodies, even if the agent tool adds one by default. GitHub would list the AI as a contributor.
+- Merge pull requests locally with `git merge --no-ff`, never with GitHub's merge button or `gh pr merge`.
 
 ## Hard rules
 
@@ -85,6 +88,10 @@ The next agent starts from `HANDOFF.md`, not from your conversation. Anything th
 - Amounts are integers in the asset's smallest unit (`i128` in contracts, strings or `bigint` off-chain). Never floats.
 - Personal data (names, phone numbers, health data, IDs) stays off-chain. On-chain you store hashes or opaque ids only.
 - Do not copy code from another project without its licence allowing it and a note in `NOTICE`.
+
+## After the last milestone: launch
+
+When the last build milestone is merged, or `HANDOFF.md` says "next: launch", run the Launch milestone in `docs/standards/11-wave-launch.md` (Part B) step by step without waiting to be asked: identity audit, branch clean-up, testnet and live web deployment, a live-site check, threat model, metadata, the drips-wave-readiness skill, Wave issues and the application answers file. Record progress in `HANDOFF.md` after every step. Stop only for the owner's actions: running a force-push script, logging in to Vercel, consenting to move keys, and submitting the application.
 
 ## When you are blocked
 
