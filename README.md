@@ -7,7 +7,8 @@ CoopQuorum is a shared treasury for farmer and worker co-operatives. Members wit
 ## Status
 
 - **M0 (bootstrap):** done. Service skeleton, the full API spec, phone hashing, the command parser, reply texts, the database schema and CI.
-- **M3 (SMS bot):** in review. The SMS webhook (Twilio and Africa's Talking), `YES`/`NO` votes cast with `vote_by_relay` under locked nonces, `BALANCE`, `LIST` and `HELP`, the description store and CORS for the web app. Checked on testnet: a vote by SMS recorded, duplicate deliveries ignored, repeat votes and a replayed relay nonce refused ([`docs/TESTNET.md`](docs/TESTNET.md)).
+- **M3 (SMS bot):** done. The SMS webhook (Twilio and Africa's Talking), `YES`/`NO` votes cast with `vote_by_relay` under locked nonces, `BALANCE`, `LIST` and `HELP`, the description store and CORS for the web app. Checked on testnet: a vote by SMS recorded, duplicate deliveries ignored, repeat votes and a replayed relay nonce refused ([`docs/TESTNET.md`](docs/TESTNET.md)).
+- **M4 (Wave-ready):** done. Open Wave issues with complexity labels; the threat model is in coopquorum-contracts.
 
 Unaudited. Testnet only.
 
