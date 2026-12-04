@@ -21,14 +21,21 @@ M0 to M4 are merged across the CoopQuorum repos: the roadmap in `docs/PROJECT_PL
 
 ## Next step
 
-Next: launch. Run Part B of `docs/standards/11-wave-launch.md` across the three CoopQuorum repos, in order, without waiting to be asked. Known gaps on 2026-12-04:
+Launch (Part B of `docs/standards/11-wave-launch.md`), in progress on 2026-12-04:
 
-1. **B1 fails.** The history has `Co-Authored-By` lines for an AI tool (contracts 27 commits, sms-bot 49, web 27), so GitHub lists it as a contributor. Back up, prepare the rewrite to EthTobi only, and have the owner run the force-push script.
-2. **B4.** `coopquorum-web` is not live yet: deploy it to Vercel after the owner runs `npx vercel login`, and add the link to the README.
-3. **B5 to B8.** Check the live site, then run the drips-wave-readiness skill on every repo until each is READY.
-4. **B11 and B12.** Write `wave-orgs/coopquorum/drips-application-answers.txt`; the owner (EthTobi) then applies.
+- **B1 identity: rewritten locally, waiting for the owner.** History rewritten with `git filter-repo` (every commit EthTobi <294755310+EthTobi@users.noreply.github.com>, no Co-Authored-By or Generated-with lines; file contents identical to before). Backups: `../history-backup-2026-12-04/*.bundle`. The owner runs `../push-rewritten-history.ps1` (force-with-lease against the old `main`). Afterwards check the contributors page shows only EthTobi. Pull request descriptions were cleaned of attribution lines (done).
+- **B2 branches:** pass (only `main` on GitHub).
+- **B3 testnet:** pass. Treasury `CD7Q44I7…SRLU` answers read calls; README has the deployment table.
+- **B4 Vercel:** waiting for the owner to run `npx vercel login`.
+- **B5 live check:** after B4.
+- **B6 threat model:** pass (linked from README and SECURITY.md in all three repos).
+- **B7 metadata:** pass except the GitHub homepage, which is set to the live site after B4. Descriptions, topics, manifest links and `.gitignore` done.
+- **B8 readiness:** READY, every check passing (score 100%), one warning: homepage pending B4.
+- **B9 issues:** 15 open (05 asks for 15+; 11 says 8 to 12; kept at 15).
+- **B11 answers:** `../drips-application-answers.txt`, live-site line pending B4.
+- **B12:** after B4 and B5.
 
-The SMS bot does not have to be hosted to apply (sms-bot #19 covers hosting).
+The local commits on `main` since the rewrite (README, SECURITY, metadata, this file) go up with the force push; do not push before it.
 
 ## Open questions
 
