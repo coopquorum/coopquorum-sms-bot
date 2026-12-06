@@ -2,7 +2,7 @@
 
 The state of this repo for whoever works on it next, human or agent. Rewrite this file at the end of every working session; do not append a diary. Keep it under one screen.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-06
 
 ## Status
 
@@ -21,21 +21,21 @@ M0 to M4 are merged across the CoopQuorum repos: the roadmap in `docs/PROJECT_PL
 
 ## Next step
 
-Launch (Part B of `docs/standards/11-wave-launch.md`), in progress on 2026-12-04:
+Launch (Part B of `docs/standards/11-wave-launch.md`) is done as of 2026-12-06:
 
-- **B1 identity: rewritten locally, waiting for the owner.** History rewritten with `git filter-repo` (every commit EthTobi <294755310+EthTobi@users.noreply.github.com>, no Co-Authored-By or Generated-with lines; file contents identical to before). Backups: `../history-backup-2026-12-04/*.bundle`. The owner runs `../push-rewritten-history.ps1` (force-with-lease against the old `main`). Afterwards check the contributors page shows only EthTobi. Pull request descriptions were cleaned of attribution lines (done).
+- **B1 identity:** pass. Rewritten history force-pushed on 2026-12-06 (all four repos, every commit EthTobi, no AI attribution lines). Backups stay in `../history-backup-2026-12-04/*.bundle`.
 - **B2 branches:** pass (only `main` on GitHub).
 - **B3 testnet:** pass. Treasury `CD7Q44I7…SRLU` answers read calls; README has the deployment table.
-- **B4 Vercel:** waiting for the owner to run `npx vercel login`.
-- **B5 live check:** after B4.
+- **B4 live site:** pass, on GitHub Pages instead of Vercel (owner's choice, see coopquorum-web `docs/DECISIONS.md`): https://coopquorum.github.io/coopquorum-web/. `pages.yml` in coopquorum-web redeploys on every push to `main`.
+- **B5 live check:** pass on 2026-12-06: overview, members, proposal 3 and the wallet chooser load live testnet data with no console errors. Descriptions and SMS sign-up show "unavailable" there because the SMS bot is not hosted.
 - **B6 threat model:** pass (linked from README and SECURITY.md in all three repos).
-- **B7 metadata:** pass except the GitHub homepage, which is set to the live site after B4. Descriptions, topics, manifest links and `.gitignore` done.
-- **B8 readiness:** READY, every check passing (score 100%), one warning: homepage pending B4.
-- **B9 issues:** 15 open (05 asks for 15+; 11 says 8 to 12; kept at 15).
-- **B11 answers:** `../drips-application-answers.txt`, live-site line pending B4.
-- **B12:** after B4 and B5.
+- **B7 metadata:** pass; the GitHub homepage of all three repos is the live site.
+- **B8 readiness:** READY at 100% on 2026-12-04; its only warning (homepage) is now fixed.
+- **B9 issues:** 15 open per repo.
+- **B11 answers:** `../drips-application-answers.txt`, complete (no [PENDING] lines).
+- **B12:** next, the owner (EthTobi) applies at https://drips.network/wave: sign in as EthTobi, install the Drips GitHub App on the coopquorum organization, apply the three repos and paste the answers file, then set each issue's complexity after approval.
 
-The local commits on `main` since the rewrite (README, SECURITY, metadata, this file) go up with the force push; do not push before it.
+Still open after launch: host the SMS bot (needs Postgres; not Vercel or Pages) and point `NEXT_PUBLIC_API_URL` in `pages.yml` at it; Lighthouse performance below the 90 budget on some pages.
 
 ## Open questions
 
