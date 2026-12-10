@@ -30,7 +30,7 @@ Every route takes and returns JSON with declared schemas. Errors use the shape `
 
 | Method | Path | Auth | Request | Response |
 | --- | --- | --- | --- | --- |
-| `GET` | `/healthz` | none | none | `200 { "status": "ok" }` |
+| `GET` | `/healthz` | none | none | `200 { "status": "ok", "relay_xlm": "12.5" \| null }` or `503 { "status": "relay_low", "relay_xlm": "..." }` |
 | `POST` | `/v1/phone-hash` | `Authorization: Bearer <ONBOARDING_TOKEN>` | `{ "phone": string }` | `200 { "phone_hash": hex64, "last4": string }` |
 | `POST` | `/v1/sms/inbound/:provider` | the provider's webhook signature | the provider's form or JSON body | `200`, with the reply SMS sent through the provider |
 | `PUT` | `/descriptions/:hash` | none | `{ "title": string, "body": string }` | `201` when stored, `200` when already present |
@@ -38,6 +38,7 @@ Every route takes and returns JSON with declared schemas. Errors use the shape `
 
 Rules:
 
+- **`/healthz`** reports the relay account's native XLM balance as `relay_xlm` (cached for 1 minute to avoid hammering the RPC). When the balance falls below `RELAY_MIN_XLM`, it returns `503` with `status: "relay_low"`. If the RPC call fails, it returns `200` with `relay_xlm: null`.
 - **`/v1/phone-hash`** is rate limited to 30 requests a minute per IP address. It never logs the phone number. `last4` is the last four digits, for the committee to confirm out loud.
 - **`/v1/sms/inbound/:provider`**
   - `:provider` is one of `africastalking` or `twilio`, selected by `SMS_PROVIDER`.
@@ -122,6 +123,7 @@ The raw phone number is used only in memory during the request. The database sto
 | `DATABASE_URL` | PostgreSQL |
 | `PORT`, `LOG_LEVEL` | Service |
 | `RELAY_SECRET_KEY` | The relay account's secret key (`S...`). The treasury's `config.relay` must be this account. |
+| `RELAY_MIN_XLM` | Minimum native XLM balance for `/healthz` to stay healthy (default `5`) |
 | `PHONE_HASH_PEPPER` | 64+ hex characters, secret |
 | `DEFAULT_COUNTRY_CODE` | Digits, for local numbers without `+`, for example `234` |
 | `ONBOARDING_TOKEN` | Bearer token for `/v1/phone-hash`, 32+ characters |
