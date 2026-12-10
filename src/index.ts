@@ -36,7 +36,7 @@ try {
 
   const app = await buildApp(
     config,
-    { db, sms: { provider, handle: (name, sms) => handleSms(deps, name, sms) } },
+    { db, treasury, sms: { provider, handle: (name, sms) => handleSms(deps, name, sms) } },
     { logger: { level: config.LOG_LEVEL } },
   );
   log = app.log;

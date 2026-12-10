@@ -37,6 +37,7 @@ const schema = z.object({
   ONBOARDING_TOKEN: z.string().min(32, "must be at least 32 characters"),
   WEB_ORIGIN: origin(),
   RELAY_SECRET_KEY: z.string().regex(/^S[A-Z2-7]{55}$/, "must be a Stellar secret key starting with S"),
+  RELAY_MIN_XLM: z.coerce.number().min(0).default(5),
   SMS_PROVIDER: z.enum(["africastalking", "twilio"]),
   SMS_PROVIDER_API_KEY: optional(),
   SMS_PROVIDER_USERNAME: optional(),

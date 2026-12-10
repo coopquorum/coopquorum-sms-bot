@@ -56,7 +56,7 @@ npm ci
 cp .env.example .env
 docker compose up -d db
 DATABASE_URL=postgres://coopquorum:coopquorum@localhost:5432/coopquorum npm run migrate
-node --env-file=.env --import tsx src/index.ts      # http://localhost:8080/healthz
+node --env-file=.env --import tsx src/index.ts      # http://localhost:8080/healthz (reports relay_xlm; 503 below RELAY_MIN_XLM)
 ```
 
 To try an SMS vote against the testnet treasury without an SMS provider (needs the testnet keys from `coopquorum-contracts/docs/TESTNET.md`):
