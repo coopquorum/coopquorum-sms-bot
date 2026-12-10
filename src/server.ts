@@ -187,7 +187,10 @@ export async function buildApp(
 
   app.put<{ Params: { hash: string }; Body: { title: string; body: string } }>(
     "/descriptions/:hash",
-    { schema: { params: hashParams, body: descriptionSchema } },
+    {
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      schema: { params: hashParams, body: descriptionSchema },
+    },
     async (request, reply) => {
       const d = { title: request.body.title, body: request.body.body };
       if (!lengthsValid(d)) {

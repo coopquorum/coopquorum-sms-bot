@@ -52,6 +52,7 @@ Rules:
   - `:hash` is the lowercase hex sha256 of the canonical JSON document. Canonical JSON means keys sorted and no whitespace: `{"body":…,"title":…}`.
   - `PUT` recomputes the hash and rejects a mismatch with `HASH_MISMATCH`.
   - `title` is limited to 1–120 characters and `body` to 1–20,000.
+- `PUT /descriptions/:hash` is rate limited to 20 requests a minute per IP address; over the limit the server answers `429` with `RATE_LIMITED`. `GET /descriptions/:hash` is not rate limited.
 
 ## SMS commands
 
