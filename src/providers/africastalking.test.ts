@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { africasTalkingProvider, messagingUrl } from "./africastalking.js";
 
 // Responses in the shape the Africa's Talking messaging API documents (not captured
@@ -31,6 +31,23 @@ function provider(response: unknown, status = 201) {
   });
   return { p, fetch: vi.mocked(fetch), onSendError };
 }
+
+function providerWithFetch(fetchImpl: typeof globalThis.fetch) {
+  const onSendError = vi.fn();
+  const p = africasTalkingProvider({
+    username: "coop",
+    apiKey: "key-123",
+    sender: "COOPQ",
+    webhookToken: "t".repeat(24),
+    fetch: fetchImpl,
+    onSendError,
+  });
+  return { p, onSendError };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("africasTalkingProvider", () => {
   it("authenticates by the token in the callback URL", () => {
@@ -75,14 +92,68 @@ describe("africasTalkingProvider", () => {
   });
 
   it("reports a refused or failed send without the number or text", async () => {
+    vi.useFakeTimers();
     const refused = provider(REJECTED);
     await refused.p.respond("+2348031234567", "hello");
+    expect(refused.fetch).toHaveBeenCalledTimes(1);
     expect(refused.onSendError).toHaveBeenCalledWith("not accepted: UserInBlacklist");
 
     const down = provider({}, 500);
-    await down.p.respond("+2348031234567", "hello");
+    const pending = down.p.respond("+2348031234567", "hello");
+    await vi.advanceTimersByTimeAsync(2_000);
+    await pending;
+    expect(down.fetch).toHaveBeenCalledTimes(2);
+    expect(down.onSendError).toHaveBeenCalledTimes(1);
     expect(down.onSendError).toHaveBeenCalledWith("HTTP 500");
     expect(JSON.stringify(down.onSendError.mock.calls)).not.toContain("2348031234567");
+  });
+
+  it("retries once after 2 seconds on 503 then 201 and reports nothing", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response("{}", { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(ACCEPTED), { status: 201 }));
+    const { p, onSendError } = providerWithFetch(fetchMock);
+
+    const pending = p.respond("+2348031234567", "Vote recorded");
+    await vi.advanceTimersByTimeAsync(2_000);
+    await pending;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onSendError).not.toHaveBeenCalled();
+  });
+
+  it("retries once on network error and reports once if both attempts fail", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn<typeof globalThis.fetch>()
+      .mockRejectedValueOnce(new TypeError("network down"))
+      .mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
+    const { p, onSendError } = providerWithFetch(fetchMock);
+
+    const pending = p.respond("+2348031234567", "Vote recorded");
+    await vi.advanceTimersByTimeAsync(2_000);
+    await pending;
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onSendError).toHaveBeenCalledTimes(1);
+    expect(onSendError).toHaveBeenCalledWith("request failed: TimeoutError");
+    expect(JSON.stringify(onSendError.mock.calls)).not.toContain("2348031234567");
+  });
+
+  it("does not retry HTTP 400 responses", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(new Response("{}", { status: 400 }));
+    const { p, onSendError } = providerWithFetch(fetchMock);
+
+    await p.respond("+2348031234567", "Vote recorded");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(onSendError).toHaveBeenCalledTimes(1);
+    expect(onSendError).toHaveBeenCalledWith("HTTP 400");
   });
 
   it("uses the sandbox host for the sandbox username", () => {
