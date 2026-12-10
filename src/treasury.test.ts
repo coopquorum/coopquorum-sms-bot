@@ -139,3 +139,30 @@ describe("helpers", () => {
     expect(() => decodeStatus(["Failed"])).toThrow();
   });
 });
+
+describe("transactionStatus", () => {
+  it("maps SUCCESS, FAILED, and NOT_FOUND responses", async () => {
+    const { treasury: okT } = fakeServer(
+      {},
+      { getTransaction: vi.fn(async () => ({ status: rpc.Api.GetTransactionStatus.SUCCESS })) } as unknown as Partial<Server>,
+    );
+    expect(await okT.transactionStatus("h1")).toEqual({ status: "success" });
+
+    const { treasury: failT } = fakeServer(
+      {},
+      {
+        getTransaction: vi.fn(async () => ({
+          status: rpc.Api.GetTransactionStatus.FAILED,
+          diagnosticEventsXdr: "Error(Contract, #7)",
+        })),
+      } as unknown as Partial<Server>,
+    );
+    expect(await failT.transactionStatus("h2")).toEqual({ status: "failed", contractCode: 7 });
+
+    const { treasury: nfT } = fakeServer(
+      {},
+      { getTransaction: vi.fn(async () => ({ status: rpc.Api.GetTransactionStatus.NOT_FOUND })) } as unknown as Partial<Server>,
+    );
+    expect(await nfT.transactionStatus("h3")).toEqual({ status: "not_found" });
+  });
+});

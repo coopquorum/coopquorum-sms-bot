@@ -3,6 +3,7 @@
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { ConfigError, loadConfig } from "./config.js";
 import { pgDb } from "./db.js";
+import { settleSubmitted } from "./relay-votes.js";
 import { buildApp } from "./server.js";
 import { type Log, handleSms } from "./sms.js";
 import { createTreasury } from "./treasury.js";
@@ -40,7 +41,16 @@ try {
     { logger: { level: config.LOG_LEVEL } },
   );
   log = app.log;
-  app.addHook("onClose", () => db.close());
+  const settleTimer = setInterval(() => {
+    void settleSubmitted(db, treasury, { log }).catch((err: unknown) => {
+      log.error({ err }, "settleSubmitted job failed");
+    });
+  }, 2 * 60 * 1_000);
+  settleTimer.unref();
+  app.addHook("onClose", async () => {
+    clearInterval(settleTimer);
+    await db.close();
+  });
   await app.listen({ port: config.PORT, host: "0.0.0.0" });
 } catch (error) {
   if (error instanceof ConfigError) {
