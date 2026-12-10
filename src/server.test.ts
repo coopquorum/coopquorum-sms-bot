@@ -33,10 +33,72 @@ afterEach(async () => {
 });
 
 describe("GET /healthz", () => {
-  it("returns ok", async () => {
+  it("returns ok with null relay_xlm when no treasury is configured", async () => {
     const res = await app.inject({ method: "GET", url: "/healthz" });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ status: "ok" });
+    expect(res.json()).toEqual({ status: "ok", relay_xlm: null });
+  });
+
+  it("returns ok with formatted relay_xlm when balance meets RELAY_MIN_XLM", async () => {
+    const relayBalance = vi.fn(async () => 125_000_000n);
+    const healthApp = await buildApp({ ...config, RELAY_MIN_XLM: 5 }, { db, treasury: { relayBalance } });
+    try {
+      const res = await healthApp.inject({ method: "GET", url: "/healthz" });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ status: "ok", relay_xlm: "12.5" });
+    } finally {
+      await healthApp.close();
+    }
+  });
+
+  it("returns 503 relay_low when relay balance is below RELAY_MIN_XLM", async () => {
+    const relayBalance = vi.fn(async () => 25_000_000n);
+    const healthApp = await buildApp({ ...config, RELAY_MIN_XLM: 5 }, { db, treasury: { relayBalance } });
+    try {
+      const res = await healthApp.inject({ method: "GET", url: "/healthz" });
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toEqual({ status: "relay_low", relay_xlm: "2.5" });
+    } finally {
+      await healthApp.close();
+    }
+  });
+
+  it("returns 200 with relay_xlm null on RPC failure without failing health check", async () => {
+    const relayBalance = vi.fn(async () => {
+      throw new Error("RPC timeout");
+    });
+    const healthApp = await buildApp({ ...config, RELAY_MIN_XLM: 5 }, { db, treasury: { relayBalance } });
+    try {
+      const res = await healthApp.inject({ method: "GET", url: "/healthz" });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ status: "ok", relay_xlm: null });
+    } finally {
+      await healthApp.close();
+    }
+  });
+
+  it("caches relay balance for one minute so two checks within a minute read once", async () => {
+    let clock = 1_000_000;
+    const relayBalance = vi.fn(async () => 125_000_000n);
+    const healthApp = await buildApp(
+      { ...config, RELAY_MIN_XLM: 5 },
+      { db, treasury: { relayBalance }, now: () => clock },
+    );
+    try {
+      const first = await healthApp.inject({ method: "GET", url: "/healthz" });
+      expect(first.statusCode).toBe(200);
+      clock += 30_000;
+      const second = await healthApp.inject({ method: "GET", url: "/healthz" });
+      expect(second.statusCode).toBe(200);
+      expect(relayBalance).toHaveBeenCalledTimes(1);
+
+      clock += 31_000;
+      const third = await healthApp.inject({ method: "GET", url: "/healthz" });
+      expect(third.statusCode).toBe(200);
+      expect(relayBalance).toHaveBeenCalledTimes(2);
+    } finally {
+      await healthApp.close();
+    }
   });
 });
 

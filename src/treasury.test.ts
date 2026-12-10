@@ -1,6 +1,6 @@
 import { Account, Keypair, type Transaction, nativeToScVal, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { describe, expect, it, vi } from "vitest";
-import { type TreasuryOptions, contractErrorCode, createTreasury, decodeStatus } from "./treasury.js";
+import { type TreasuryOptions, contractErrorCode, createTreasury, decodeStatus, formatXlm } from "./treasury.js";
 
 const TREASURY = "CD7Q44I7BD4OEF3VL5HI23CD4V54VBESI6Y5FZZ6DRU7QGJ4IPGVSRLU";
 const relay = Keypair.random();
@@ -26,6 +26,7 @@ function fakeServer(reads: Record<string, xdr.ScVal | Error>, write: Partial<Ser
       return { result: { retval: r } } as unknown as rpc.Api.SimulateTransactionResponse;
     }),
     getAccount: vi.fn(async (id: string) => new Account(id, "41")),
+    getLedgerEntries: vi.fn(async () => ({ entries: [] })),
     prepareTransaction: vi.fn(async (tx: Transaction) => {
       calls.push(call(tx));
       return tx;
@@ -137,5 +138,41 @@ describe("helpers", () => {
     expect(decodeStatus("Expired")).toBe("Expired");
     expect(() => decodeStatus(["Pending"])).toThrow();
     expect(() => decodeStatus(["Failed"])).toThrow();
+  });
+});
+
+describe("relayBalance", () => {
+  it("reads the relay account native balance in stroops", async () => {
+    const entryVal = xdr.LedgerEntryData.account(
+      new xdr.AccountEntry({
+        accountId: relay.xdrPublicKey(),
+        balance: xdr.Int64.fromString("125000000"),
+        seqNum: xdr.Int64.fromString("1"),
+        numSubEntries: 0,
+        inflationDest: null,
+        flags: 0,
+        homeDomain: "",
+        thresholds: Buffer.alloc(4),
+        signers: [],
+        ext: xdr.AccountEntryExt.v0(),
+      }),
+    );
+    const { treasury } = fakeServer(
+      {},
+      { getLedgerEntries: vi.fn(async () => ({ entries: [{ val: entryVal }] })) } as unknown as Partial<Server>,
+    );
+    expect(await treasury.relayBalance()).toBe(125_000_000n);
+  });
+
+  it("throws when the relay account is missing", async () => {
+    const { treasury } = fakeServer({});
+    await expect(treasury.relayBalance()).rejects.toThrow("not found");
+  });
+
+  it("formats XLM stroops cleanly", () => {
+    expect(formatXlm(125_000_000n)).toBe("12.5");
+    expect(formatXlm(50_000_000n)).toBe("5");
+    expect(formatXlm(0n)).toBe("0");
+    expect(formatXlm(123_456_789n)).toBe("12.3456789");
   });
 });

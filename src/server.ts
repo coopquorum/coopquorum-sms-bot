@@ -7,11 +7,20 @@ import type { Db } from "./db.js";
 import { descriptionHash, findDescription, lengthsValid, saveDescription } from "./descriptions.js";
 import { InvalidPhoneError, lastFour, normalizePhone, phoneHash } from "./phone.js";
 import type { InboundSms, SmsProvider } from "./providers/types.js";
+import { type Treasury, formatXlm } from "./treasury.js";
 
-export type AppConfig = Pick<Config, "PHONE_HASH_PEPPER" | "DEFAULT_COUNTRY_CODE" | "ONBOARDING_TOKEN" | "WEB_ORIGIN">;
+export type AppConfig = Pick<Config, "PHONE_HASH_PEPPER" | "DEFAULT_COUNTRY_CODE" | "ONBOARDING_TOKEN" | "WEB_ORIGIN"> & {
+  RELAY_MIN_XLM?: number;
+};
 
 export interface AppDeps {
   db: Db;
+  /** Optional treasury reader for /healthz relay XLM balance checks. */
+  treasury?: Pick<Treasury, "relayBalance">;
+  /** Cache duration for /healthz relay balance checks (ms). Defaults to 60_000. */
+  healthCacheMs?: number;
+  /** Clock function for deterministic tests. */
+  now?: () => number;
   /** The SMS webhook; without it the route answers 404 UNKNOWN_PROVIDER. */
   sms?: {
     provider: SmsProvider;
@@ -109,10 +118,44 @@ export async function buildApp(
 
   app.setNotFoundHandler((_request, reply) => reply.status(404).send(errorBody("NOT_FOUND", "No such route.")));
 
+  const healthCacheMs = deps.healthCacheMs ?? 60_000;
+  const now = deps.now ?? (() => Date.now());
+  const minRelayStroops = BigInt(Math.round((config.RELAY_MIN_XLM ?? 5) * 10_000_000));
+  let cachedRelayBalance: { stroops: bigint; fetchedAt: number } | null = null;
+
+  const healthSchema = {
+    type: "object",
+    properties: {
+      status: { type: "string" },
+      relay_xlm: { type: ["string", "null"] },
+    },
+  } as const;
+
   app.get(
     "/healthz",
-    { schema: { response: { 200: { type: "object", properties: { status: { type: "string" } } } } } },
-    async () => ({ status: "ok" }),
+    { schema: { response: { 200: healthSchema, 503: healthSchema } } },
+    async (_request, reply) => {
+      if (!deps.treasury) {
+        return reply.status(200).send({ status: "ok", relay_xlm: null });
+      }
+      const current = now();
+      let stroops: bigint;
+      if (cachedRelayBalance && current - cachedRelayBalance.fetchedAt < healthCacheMs) {
+        stroops = cachedRelayBalance.stroops;
+      } else {
+        try {
+          stroops = await deps.treasury.relayBalance();
+          cachedRelayBalance = { stroops, fetchedAt: current };
+        } catch {
+          return reply.status(200).send({ status: "ok", relay_xlm: null });
+        }
+      }
+      const relayXlm = formatXlm(stroops);
+      if (stroops < minRelayStroops) {
+        return reply.status(503).send({ status: "relay_low", relay_xlm: relayXlm });
+      }
+      return reply.status(200).send({ status: "ok", relay_xlm: relayXlm });
+    },
   );
 
   app.post<{ Body: { phone: string } }>(

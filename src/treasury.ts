@@ -19,6 +19,8 @@ export type ProposalStatus = "Voting" | "Rejected" | "Passed" | "Expired" | "Exe
 
 export interface Treasury {
   balance(): Promise<bigint>;
+  /** The relay account's native XLM balance in stroops. */
+  relayBalance(): Promise<bigint>;
   /** The member whose registered phone hash this is, or null. */
   memberByPhone(phoneHash: Buffer): Promise<string | null>;
   /** The last nonce the relay used for this member; 0 if none. */
@@ -79,9 +81,18 @@ export interface TreasuryOptions {
   treasuryId: string;
   relaySecretKey: string;
   /** For tests: a stand-in for the RPC server. */
-  server?: Pick<rpc.Server, "simulateTransaction" | "getAccount" | "prepareTransaction" | "sendTransaction" | "getTransaction">;
+  server?: Pick<rpc.Server, "simulateTransaction" | "getAccount" | "getLedgerEntries" | "prepareTransaction" | "sendTransaction" | "getTransaction">;
   pollMs?: number;
   pollLimit?: number;
+}
+
+/** Format stroops (10^-7 XLM) as a decimal XLM string without trailing fractional zeros. */
+export function formatXlm(stroops: bigint): string {
+  const neg = stroops < 0n ? "-" : "";
+  const abs = stroops < 0n ? -stroops : stroops;
+  const whole = abs / 10_000_000n;
+  const frac = (abs % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
+  return frac ? `${neg}${whole}.${frac}` : `${neg}${whole}`;
 }
 
 export function createTreasury(options: TreasuryOptions): Treasury {
@@ -118,6 +129,20 @@ export function createTreasury(options: TreasuryOptions): Treasury {
       const v = await read("balance");
       if (typeof v !== "bigint") throw new TreasuryError(`Unexpected balance ${String(v)}`);
       return v;
+    },
+    async relayBalance() {
+      const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: relay.xdrPublicKey() }));
+      let res: rpc.Api.GetLedgerEntriesResponse;
+      try {
+        res = await server.getLedgerEntries(key);
+      } catch (e) {
+        throw new TreasuryError(`Can't reach the network: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      const entry = res.entries?.[0];
+      if (!entry || !(entry.val.value instanceof xdr.AccountEntry)) {
+        throw new TreasuryError(`Relay account ${relay.publicKey()} not found`);
+      }
+      return BigInt(entry.val.value.balance);
     },
     async memberByPhone(phoneHash) {
       if (phoneHash.length !== 32) throw new TreasuryError("A phone hash is 32 bytes.");
