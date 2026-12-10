@@ -108,7 +108,7 @@ The raw phone number is used only in memory during the request. The database sto
 | Table | Columns | Purpose |
 | --- | --- | --- |
 | `inbound_messages` | `id`, `provider`, `provider_message_id` (unique per provider), `phone_hash`, `command`, `received_at`, `status`, `error_code` | Deduplication and an audit trail. No message bodies or numbers are stored. |
-| `relay_votes` | `id`, `member`, `proposal_id`, `support`, `nonce`, `tx_hash`, `status`, `created_at`; unique `(member, proposal_id)` | What the relay submitted |
+| `relay_votes` | `id`, `member`, `proposal_id`, `support`, `nonce`, `tx_hash`, `status`, `created_at`; unique `(member, proposal_id)` | What the relay submitted. A background job checks `submitted` rows older than one minute against Stellar RPC `getTransaction` and settles them to `confirmed` or `failed` (including expired transactions past the RPC retention window) without ever resending a vote. |
 | `member_nonces` | `member` (primary key), `last_nonce` | The nonce source of truth, alongside the chain |
 | `descriptions` | `hash` (primary key), `title`, `body`, `created_at` | The description store |
 
