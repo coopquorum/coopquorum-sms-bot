@@ -17,6 +17,11 @@ import {
 
 export type ProposalStatus = "Voting" | "Rejected" | "Passed" | "Expired" | "Executed" | "Cancelled";
 
+export type TransactionOutcome =
+  | { status: "success" }
+  | { status: "failed"; contractCode?: number }
+  | { status: "not_found" };
+
 export interface Treasury {
   balance(): Promise<bigint>;
   /** The member whose registered phone hash this is, or null. */
@@ -29,6 +34,8 @@ export interface Treasury {
   descriptionHash(id: bigint): Promise<string>;
   /** Casts the member's vote as the relay; resolves with the transaction hash once it succeeded. */
   voteByRelay(member: string, id: bigint, support: boolean, nonce: bigint): Promise<string>;
+  /** Looks up the on-chain outcome of a previously submitted transaction hash. */
+  transactionStatus(txHash: string): Promise<TransactionOutcome>;
 }
 
 export class TreasuryError extends Error {
@@ -181,6 +188,26 @@ export function createTreasury(options: TreasuryOptions): Treasury {
         }
         throw err;
       }
+    },
+    async transactionStatus(txHash) {
+      let got: rpc.Api.GetTransactionResponse;
+      try {
+        got = await server.getTransaction(txHash);
+      } catch (e) {
+        throw new TreasuryError(`Can't reach the network: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      if (got.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        return { status: "success" };
+      }
+      if (got.status === rpc.Api.GetTransactionStatus.FAILED) {
+        const failed = got as { resultXdr?: unknown; resultMetaXdr?: unknown; diagnosticEventsXdr?: unknown };
+        const code =
+          contractErrorCode(failed.diagnosticEventsXdr) ??
+          contractErrorCode(failed.resultMetaXdr) ??
+          contractErrorCode(failed.resultXdr);
+        return code !== undefined ? { status: "failed", contractCode: code } : { status: "failed" };
+      }
+      return { status: "not_found" };
     },
   };
 }

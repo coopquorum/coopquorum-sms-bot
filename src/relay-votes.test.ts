@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { testDb } from "../test/db.js";
 import type { Db } from "./db.js";
-import { castVote } from "./relay-votes.js";
+import { castVote, settleSubmitted } from "./relay-votes.js";
 import { type Treasury, TreasuryError } from "./treasury.js";
 
 let db: Db;
@@ -86,5 +86,91 @@ describe("castVote", () => {
     expect(results.map((r) => r.status)).toEqual(["recorded", "recorded", "recorded"]);
     const nonces = t.voteByRelay.mock.calls.map((c) => c[3]);
     expect(new Set(nonces).size).toBe(3);
+  });
+});
+
+describe("settleSubmitted", () => {
+  beforeEach(async () => {
+    await db.query("DELETE FROM relay_votes");
+  });
+
+  async function insertSubmitted(proposalId: bigint, txHash: string, ageSeconds: number) {
+    await db.query(
+      `INSERT INTO relay_votes (member, proposal_id, support, nonce, tx_hash, status, created_at)
+       VALUES ($1, $2, true, 1, $3, 'submitted', now() - ($4::int * interval '1 second'))`,
+      [member, proposalId.toString(), txHash, ageSeconds],
+    );
+  }
+
+  it("settles successful transactions to confirmed and logs proposal and outcome", async () => {
+    await insertSubmitted(101n, "txOk", 120);
+    const transactionStatus = vi.fn(async () => ({ status: "success" as const }));
+    const log = { info: vi.fn(), warn: vi.fn() };
+
+    const settled = await settleSubmitted(db, { transactionStatus }, { log });
+    expect(settled).toEqual([{ proposalId: 101n, outcome: "confirmed" }]);
+    expect((await row(101n))?.status).toBe("confirmed");
+    expect(log.info).toHaveBeenCalledWith(
+      { proposalId: "101", outcome: "confirmed" },
+      "settled submitted relay vote",
+    );
+  });
+
+  it("settles contract failures to failed with contractCode and lets member vote again", async () => {
+    await insertSubmitted(102n, "txFail", 120);
+    const transactionStatus = vi.fn(async () => ({ status: "failed" as const, contractCode: 6 }));
+    const log = { info: vi.fn(), warn: vi.fn() };
+
+    const settled = await settleSubmitted(db, { transactionStatus }, { log });
+    expect(settled).toEqual([{ proposalId: 102n, outcome: "failed", contractCode: 6 }]);
+    expect((await row(102n))?.status).toBe("failed");
+    expect(log.info).toHaveBeenCalledWith(
+      { proposalId: "102", outcome: "failed", contractCode: 6 },
+      "settled submitted relay vote",
+    );
+
+    // Member can vote again by SMS using existing claim rules
+    const t = fakeTreasury();
+    expect(await castVote(db, t, member, 102n, true)).toMatchObject({ status: "recorded" });
+  });
+
+  it("leaves still-pending transactions untouched within retention window and skips rows younger than 1 minute", async () => {
+    await insertSubmitted(103n, "txYoung", 15);
+    await insertSubmitted(104n, "txPending", 120);
+    const transactionStatus = vi.fn(async () => ({ status: "not_found" as const }));
+
+    const settled = await settleSubmitted(db, { transactionStatus });
+    expect(settled).toEqual([]);
+    expect(transactionStatus).toHaveBeenCalledTimes(1);
+    expect(transactionStatus).toHaveBeenCalledWith("txPending");
+    expect((await row(103n))?.status).toBe("submitted");
+    expect((await row(104n))?.status).toBe("submitted");
+  });
+
+  it("settles not-found transactions past the retention window as failed (expired)", async () => {
+    await insertSubmitted(105n, "txExpired", 25 * 3600);
+    const transactionStatus = vi.fn(async () => ({ status: "not_found" as const }));
+    const log = { info: vi.fn(), warn: vi.fn() };
+
+    const settled = await settleSubmitted(db, { transactionStatus }, { log });
+    expect(settled).toEqual([{ proposalId: 105n, outcome: "expired" }]);
+    expect((await row(105n))?.status).toBe("failed");
+    expect(log.info).toHaveBeenCalledWith(
+      { proposalId: "105", outcome: "expired" },
+      "settled submitted relay vote",
+    );
+  });
+
+  it("leaves rows untouched on RPC errors so they are retried next round", async () => {
+    await insertSubmitted(106n, "txRpcErr", 120);
+    const transactionStatus = vi.fn(async () => {
+      throw new TreasuryError("Can't reach the network");
+    });
+    const log = { info: vi.fn(), warn: vi.fn() };
+
+    const settled = await settleSubmitted(db, { transactionStatus }, { log });
+    expect(settled).toEqual([]);
+    expect((await row(106n))?.status).toBe("submitted");
+    expect(log.warn).toHaveBeenCalledTimes(1);
   });
 });

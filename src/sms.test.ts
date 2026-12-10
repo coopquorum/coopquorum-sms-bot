@@ -30,6 +30,7 @@ function treasury(statuses: ProposalStatus[] = ["Voting", "Executed", "Voting"],
   let chainNonce = 0n;
   return {
     memberByPhone: vi.fn(async (h: Buffer) => (registered && h.equals(phoneHash(from, PEPPER)) ? member() : null)),
+    transactionStatus: vi.fn(async () => ({ status: "not_found" as const })),
     balance: vi.fn(async () => 34_500_000_000n),
     nextProposalId: vi.fn(async () => BigInt(statuses.length)),
     status: vi.fn(async (id: bigint) => {
