@@ -139,6 +139,47 @@ describe("/descriptions/:hash", () => {
     expect(missing.statusCode).toBe(404);
     expect(missing.json().error.code).toBe("NOT_FOUND");
   });
+
+  it("rate limits PUT to 20 requests a minute per IP without affecting other IPs", async () => {
+    for (let i = 0; i < 20; i++) {
+      const res = await app.inject({
+        method: "PUT",
+        url: `/descriptions/${hash}`,
+        payload: d,
+        remoteAddress: "203.0.113.10",
+      });
+      expect([200, 201]).toContain(res.statusCode);
+    }
+
+    const blocked = await app.inject({
+      method: "PUT",
+      url: `/descriptions/${hash}`,
+      payload: d,
+      remoteAddress: "203.0.113.10",
+    });
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json().error.code).toBe("RATE_LIMITED");
+
+    const otherIp = await app.inject({
+      method: "PUT",
+      url: `/descriptions/${hash}`,
+      payload: d,
+      remoteAddress: "203.0.113.11",
+    });
+    expect([200, 201]).toContain(otherIp.statusCode);
+  });
+
+  it("does not rate limit GET /descriptions/:hash", async () => {
+    await app.inject({ method: "PUT", url: `/descriptions/${hash}`, payload: d });
+    for (let i = 0; i < 50; i++) {
+      const res = await app.inject({
+        method: "GET",
+        url: `/descriptions/${hash}`,
+        remoteAddress: "203.0.113.20",
+      });
+      expect(res.statusCode).toBe(200);
+    }
+  });
 });
 
 describe("client errors", () => {
