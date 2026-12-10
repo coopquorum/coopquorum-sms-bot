@@ -4,6 +4,7 @@ import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { ConfigError, loadConfig } from "./config.js";
 import { pgDb } from "./db.js";
 import { buildApp } from "./server.js";
+import { onShutdown } from "./shutdown.js";
 import { type Log, handleSms } from "./sms.js";
 import { createTreasury } from "./treasury.js";
 import { smsDeps, smsProvider } from "./wire.js";
@@ -41,6 +42,7 @@ try {
   );
   log = app.log;
   app.addHook("onClose", () => db.close());
+  onShutdown(app);
   await app.listen({ port: config.PORT, host: "0.0.0.0" });
 } catch (error) {
   if (error instanceof ConfigError) {
