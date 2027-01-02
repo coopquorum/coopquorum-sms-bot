@@ -2,7 +2,7 @@
 
 All notable changes to this repo are recorded here. The format follows Keep a Changelog.
 
-## [Unreleased]
+## [0.1.0] - 2027-01-02
 
 ### Added
 
