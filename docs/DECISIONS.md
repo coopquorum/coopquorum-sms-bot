@@ -2,6 +2,13 @@
 
 Architecture and product decisions for this repo, newest first. Add an entry whenever a choice is made that the PRD, SPEC or standards do not already settle. Never edit an old entry; if a decision changes, add a new entry that supersedes it.
 
+## 2027-01-02: axios pinned to 1.23.0
+
+- Status: accepted
+- Decision: `package.json` overrides `axios` to 1.23.0.
+- Reason: GHSA-6746-99mh-37fc (high) affects `axios` below 1.21.0, and `@stellar/stellar-sdk` 17.4.0 pins exactly 1.20.0, so the audit in CI failed on `main`. coopquorum-web uses the same override.
+- Consequences: Drop it when the Stellar SDK ships a patched `axios`.
+
 ## 2026-12-01: A hand-written treasury client instead of generated bindings
 
 - Status: accepted
